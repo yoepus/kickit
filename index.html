@@ -302,6 +302,7 @@ function tick(){
       else if(s&&s.d-st.stepEl<=3.05&&s.d-st.stepEl>0)beep(660,80); }
     const tOut=st.override||st.freeMode||!s||s.free?null:targetOut(s,st.stepEl);
     if(tOut!=null)setErg(toKickr(tOut)); else { st.ft=(st.ft||0)*0.6+freePower()*0.4; setErg(toKickr(st.ft)) }
+    st.sumP=(st.sumP||0)+outW; st.nP=(st.nP||0)+1; const sk=st.override||st.freeMode?-1:st.stepI; if(st.iKey!==sk){st.iKey=sk;st.iSum=0;st.iN=0} st.iSum+=outW; st.iN++;
     st.rec.push([Math.round(st.el),tOut,Math.round(outW),st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI,Date.now(),st.spd||0]);
   }
   render();
@@ -310,7 +311,7 @@ function render(){
   const s=stepAt(st.stepI); const free=st.override||st.freeMode||!s||!!s.free;
   const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0;
   const tOut=free?Math.round(freePower()):targetOut(s,st.stepEl);
-  $('pw').textContent=p3?Math.round(p3):'–'; $('pws').textContent='Kickr reads '+(st.kw||'–')+' W';
+  $('pw').textContent=p3?Math.round(p3):'–'; $('pws').textContent=st.nP?('Avg: session '+Math.round(st.sumP/st.nP)+' W · this interval '+Math.round(st.iSum/st.iN)+' W'):'Kickr reads '+(st.kw||'–')+' W';
   const d=p3&&tOut?p3-tOut:0; $('pw').className='v '+(!p3||!tOut?'':Math.abs(d)<=tOut*0.04?'ok':d>0?'hi':'lo');
   $('tg').textContent=tOut?tOut:'–';
   if(Date.now()>flashUntil)$('tgs').textContent=free?('Free ride · gear '+cfg.gear+' · '+cfg.grade+' % grade'):(s.cad?('Cadence '+s.cad+' rpm'):'Any cadence')+(s.work&&st.bias?' · bias '+(st.bias>0?'+':'')+st.bias+' W':'');
@@ -347,7 +348,7 @@ function fillSelect(){
   let pick=workouts.findIndex(w=>w.date===today); if(pick<0)pick=workouts.findIndex(w=>w.date&&w.date>today); if(pick<0)pick=0;
   if(!st.el){sel.value=pick;choose(pick)}
 }
-function choose(i){ if(st.running)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false; $('wname').textContent=W.name; render() }
+function choose(i){ if(st.running)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false;st.sumP=0;st.nP=0;st.iKey=null;st.iSum=0;st.iN=0; $('wname').textContent=W.name; render() }
 function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new Error('needs steps'); w.steps.forEach(s=>{if(!(s.d>0))throw new Error('every step needs d (seconds)'); if(!s.free&&s.w==null)throw new Error('steps need w (watts) or free:1')}); w.name=String(w.name||'Pasted workout'); return w }
 
 /* ---------- planned workouts from the site's workouts.json (GitHub Pages) ---------- */
