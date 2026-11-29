@@ -108,7 +108,8 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
     <button id="bH">Connect HR</button>
     <select id="wsel" aria-label="Workout"></select>
     <button id="frb">Free ride now</button>
-    <button id="shareimg" class="pri" hidden>Share ride image</button>
+    <button id="saveimg" class="pri" hidden>Save ride image</button>
+    <button id="shareimg" hidden>Share image</button>
     <button id="fin">Finish &amp; save</button>
   </div>
 
@@ -419,7 +420,7 @@ async function finish(){
   const h=ls.get('hist',[]); h.unshift({at:st.startedAt||Date.now(),name:doc.workout,sec:doc.seconds,work:summ.length,avg:wa,id:doc.workoutId}); ls.set('hist',h.slice(0,5)); showHist();
   if(sv.refresh&&!st.uploaded){ st.uploaded=true; stravaUpload(doc,r,summ).catch(e=>{st.uploaded=false;smsg('Upload failed: '+e.message);flash('Strava upload failed — see Settings')}) }
   if(db){ try{ await db.collection('sessions').doc(new Date(st.startedAt||Date.now()).toISOString().slice(0,16).replace(/[:T]/g,'-')).set(doc); flash('Saved — Claude can read this session'); log('Session saved') }catch(e){log('Save failed: '+e.message);flash('Save failed — see log')} }
-  st.lastDoc=doc; st.lastRec=r; st.lastSumm=summ; st.lastW=W; $('shareimg').hidden=false;
+  st.lastDoc=doc; st.lastRec=r; st.lastSumm=summ; st.lastW=W; $('shareimg').hidden=false; $('saveimg').hidden=false;
   const keep=+$('wsel').value; choose(keep); toast(sv.refresh?'Ride ended — uploading to Strava':'Ride ended — saved');
   render();
 }
@@ -490,8 +491,10 @@ async function summaryCanvas(){
   x.fillStyle=MUTE; x.font='500 26px '+F; x.fillText('Power: 4iiii-equivalent (Kickr +'+cfg.offset+' %)',60,S-40);
   return c;
 }
+async function rideImage(){ const c=await summaryCanvas(); const blob=await new Promise(res=>c.toBlob(res,'image/png')); const d=new Date(st.lastDoc.startedAt||Date.now()); return {blob,name:'kickit-'+d.toISOString().slice(0,10)+'-'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'.png'} }
+$('saveimg').onclick=async()=>{ try{ const {blob,name}=await rideImage(); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000); toast('Saved to Downloads: '+name) }catch(e){log('Image: '+e.message);toast('Could not save the image')} };
 $('shareimg').onclick=async()=>{ try{
-  const c=await summaryCanvas(); const blob=await new Promise(res=>c.toBlob(res,'image/png')); const name='kickit-'+new Date(st.lastDoc.startedAt||Date.now()).toISOString().slice(0,10)+'.png';
+  const {blob,name}=await rideImage();
   const file=new File([blob],name,{type:'image/png'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:st.lastDoc.workout||'Ride'}); return }
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); toast('Image saved — add it to the Strava activity');
