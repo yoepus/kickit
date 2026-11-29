@@ -220,7 +220,7 @@ async function autoConnect(){
 
 /* ---------- FTMS ---------- */
 /* connect with retries: some sensors (Polar Verity Sense) drop the first connection */
-async function gconn(dev,svcId){ let e0; for(let i=0;i<4;i++){ try{ const g=dev.gatt.connected?dev.gatt:await dev.gatt.connect(); await new Promise(r=>setTimeout(r,250*(i+1))); const svc=await g.getPrimaryService(svcId); return {g,svc} }catch(e){ e0=e; log((dev.name||'device')+': retry '+(i+1)+' ('+e.message.slice(0,50)+')'); await new Promise(r=>setTimeout(r,700)) } } throw e0 }
+async function gconn(dev,svcId){ let e0; for(let i=0;i<5;i++){ try{ const g=dev.gatt.connected?dev.gatt:await dev.gatt.connect(); await new Promise(r=>setTimeout(r,400+600*i)); const svc=await g.getPrimaryService(svcId); return {g,svc} }catch(e){ e0=e; log((dev.name||'device')+': retry '+(i+1)+' ('+e.message.slice(0,60)+')'); try{dev.gatt.disconnect()}catch(x){} await new Promise(r=>setTimeout(r,1500+1000*i)) } } throw e0 }
 async function setupTrainer(dev){
   const {svc}=await gconn(dev,FTMS);
   const ibd=await svc.getCharacteristic(IBD); await ibd.startNotifications(); ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value));
