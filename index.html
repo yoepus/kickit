@@ -131,7 +131,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
       <div><label>&nbsp;</label><button id="bS" type="submit" style="width:100%">Connect Strava</button></div>
     </form>
     <p class="note" id="stravamsg">Strava details stay in this browser (and Chrome’s password manager if you save them) — never in the GitHub repo.</p>
-    <div class="row"><button id="learn">Teach Click buttons</button><button id="lskip" hidden>Skip</button><button id="ftmsfree">Release trainer (stop ERG)</button></div>
+    <div class="row"><button id="learn">Teach Click buttons</button><button id="lskip" hidden>Skip</button><button id="cfgcopy">Copy settings for Claude</button><button id="ftmsfree">Release trainer (stop ERG)</button></div>
     <p class="note" id="learnmsg"></p>
   </details>
 
@@ -385,7 +385,10 @@ function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new 
   try{ const r=await fetch('workouts.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok)throw new Error('HTTP '+r.status);
     const j=await r.json(); const list=[]; (Array.isArray(j)?j:j.workouts||[]).forEach((w,i)=>{try{w=validate(w);w.id=w.id||('w'+i);list.push(w)}catch(e){log('skipped workout: '+e.message)}});
     list.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
-    if(j.config){['offset','ftp','mass'].forEach(k=>{if(typeof j.config[k]==='number')cfg[k]=j.config[k]});loadSettings()}
+    if(j.config){['offset','ftp','mass'].forEach(k=>{if(typeof j.config[k]==='number')cfg[k]=j.config[k]});
+      LEARN.forEach(([k])=>{if(!cfg[k]&&typeof j.config[k]==='string')cfg[k]=j.config[k]});
+      ['gear','cda','grade'].forEach(k=>{if(typeof j.config[k]==='number'&&!ls.get('touched.'+k,false))cfg[k]=j.config[k]});
+      ls.set('cfg',cfg);loadSettings()}
     workouts=list.concat(BUILTIN); chip('cD',true); fillSelect(); showHist(); log('Plan: '+list.length+' planned workouts loaded');
   }catch(e){log('No plan file ('+e.message+') — built-in workouts only')}
 })();
@@ -432,12 +435,14 @@ function btWarn(t){$('btwarn').hidden=false;$('btwarn').textContent=t}
 if(!navigator.bluetooth)btWarn('Bluetooth isn’t available in this browser. Use Chrome on Android or Windows (not iPhone, not the Claude app’s built-in view).');
 function loadSettings(){ $('sOff').value=cfg.offset;$('sFtp').value=cfg.ftp;$('sMass').value=cfg.mass;$('sCda').value=cfg.cda;$('sGrade').value=cfg.grade;$('sGear').value=cfg.gear }
 loadSettings();
-[['sOff','offset'],['sFtp','ftp'],['sMass','mass'],['sCda','cda'],['sGrade','grade'],['sGear','gear']].forEach(([id,k])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){cfg[k]=k==='gear'?Math.max(1,Math.min(24,Math.round(v))):v;ls.set('cfg',cfg);st.lastSent=null;render()}}));
+[['sOff','offset'],['sFtp','ftp'],['sMass','mass'],['sCda','cda'],['sGrade','grade'],['sGear','gear']].forEach(([id,k])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){cfg[k]=k==='gear'?Math.max(1,Math.min(24,Math.round(v))):v;ls.set('cfg',cfg);ls.set('touched.'+k,true);st.lastSent=null;render()}}));
 $('bT').onclick=()=>pick('trainer'); $('bH').onclick=()=>pick('hr'); $('bC').onclick=()=>pick('click'); $('learn').onclick=learn;
 $('up').onclick=()=>shift(1); $('dn').onclick=()=>shift(-1); $('gup').onclick=()=>grade(1); $('gdn').onclick=()=>grade(-1);
 $('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running)setSim(0,12); try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
 $('skip').onclick=()=>{ const s=stepAt(st.stepI); if(!s)return; st.el+=s.d-st.stepEl; st.stepEl=s.d; tick() };
 $('fin').onclick=finish;
+$('cfgcopy').onclick=()=>{ const c={}; ['gear','cda','grade',...LEARN.map(x=>x[0])].forEach(k=>{if(cfg[k]!=null)c[k]=cfg[k]}); const t=JSON.stringify(c);
+  navigator.clipboard.writeText(t).then(()=>toast('Settings copied — paste them to Claude'),()=>{$('wjson').value=t;$('wjson').closest('details').open=true;toast('Settings are in the paste box')}) };
 $('end').onclick=()=>{ const b=$('end'); if(!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent='Tap again to end'; clearTimeout(b._t); b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='End ride'},3000); return }
   clearTimeout(b._t); b.classList.remove('arm'); b.textContent='End ride'; finish() };
 $('frb').onclick=()=>{ st.override=!st.override; st.lastSent=null; st.simKey=null; $('frb').textContent=st.override?'Back to workout':'Free ride now'; $('frb').classList.toggle('ovr',st.override); flash(st.override?'Free ride — workout paused at '+fmt(st.stepEl)+' into this interval':'Back to the workout'); render() }; $('ftmsfree').onclick=()=>{cpw([0x01]);st.lastSent=null;log('Trainer released')};
