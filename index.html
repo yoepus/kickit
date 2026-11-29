@@ -108,6 +108,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
     <button id="bH">Connect HR</button>
     <select id="wsel" aria-label="Workout"></select>
     <button id="frb">Free ride now</button>
+    <button id="shareimg" class="pri" hidden>Share ride image</button>
     <button id="fin">Finish &amp; save</button>
   </div>
 
@@ -418,7 +419,7 @@ async function finish(){
   const h=ls.get('hist',[]); h.unshift({at:st.startedAt||Date.now(),name:doc.workout,sec:doc.seconds,work:summ.length,avg:wa,id:doc.workoutId}); ls.set('hist',h.slice(0,5)); showHist();
   if(sv.refresh&&!st.uploaded){ st.uploaded=true; stravaUpload(doc,r,summ).catch(e=>{st.uploaded=false;smsg('Upload failed: '+e.message);flash('Strava upload failed — see Settings')}) }
   if(db){ try{ await db.collection('sessions').doc(new Date(st.startedAt||Date.now()).toISOString().slice(0,16).replace(/[:T]/g,'-')).set(doc); flash('Saved — Claude can read this session'); log('Session saved') }catch(e){log('Save failed: '+e.message);flash('Save failed — see log')} }
-  st.lastDoc=doc;
+  st.lastDoc=doc; st.lastRec=r; st.lastSumm=summ; st.lastW=W; $('shareimg').hidden=false;
   const keep=+$('wsel').value; choose(keep); toast(sv.refresh?'Ride ended — uploading to Strava':'Ride ended — saved');
   render();
 }
@@ -447,6 +448,47 @@ $('up').onclick=()=>shift(1); $('dn').onclick=()=>shift(-1); $('gup').onclick=()
 $('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running)setSim(0,12); try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
 $('skip').onclick=()=>{ const s=stepAt(st.stepI); if(!s)return; st.el+=s.d-st.stepEl; st.stepEl=s.d; tick() };
 $('fin').onclick=finish;
+/* ---------- ride summary image (for Strava photos) ---------- */
+async function summaryCanvas(){
+  try{await document.fonts.ready}catch(e){}
+  const r=st.lastRec||[], doc=st.lastDoc||{}, summ=st.lastSumm||[], Wk=st.lastW;
+  const S=1080, c=document.createElement('canvas'); c.width=S; c.height=S; const x=c.getContext('2d');
+  const BG='#0d0f0e', INK='#eef2ee', MUTE='#8b968f', OK='#b6f23a', REST='#3b433f', HI='#ff7a3d', F="'Barlow Condensed',sans-serif";
+  x.fillStyle=BG; x.fillRect(0,0,S,S);
+  x.fillStyle=INK; x.font='700 64px '+F; x.fillText(doc.workout||'Indoor ride',60,110);
+  x.fillStyle=MUTE; x.font='500 34px '+F; x.fillText(new Date(doc.startedAt||Date.now()).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})+' · kickit',60,160);
+  const pw=r.map(z=>z[2]||0), hr=r.map(z=>z[5]).filter(Boolean), cad=r.map(z=>z[4]).filter(v=>v>0);
+  const avg=a=>a.length?Math.round(a.reduce((p,q)=>p+q,0)/a.length):null;
+  let np=null; if(pw.length>=30){const roll=[];for(let i=29;i<pw.length;i++){let t=0;for(let k=i-29;k<=i;k++)t+=pw[k];roll.push(Math.pow(t/30,4))} np=Math.round(Math.pow(roll.reduce((p,q)=>p+q,0)/roll.length,.25))}
+  const stats=[['Time',fmt(doc.seconds||r.length)],['Avg power',(avg(pw)??'–')+' W'],['NP',(np??'–')+' W'],['Avg HR',(avg(hr)??'–')+''],['Cadence',(avg(cad)??'–')+'']];
+  stats.forEach(([k,v],i)=>{ const X=60+i*196; x.fillStyle=MUTE; x.font='600 28px '+F; x.fillText(k,X,240); x.fillStyle=INK; let fs=64; do{ x.font='700 '+fs+'px '+F; fs-=2 }while(x.measureText(v).width>180&&fs>30); x.fillText(v,X,305) });
+  // chart: planned blocks + actual power
+  const cx=60,cy=360,cw=S-120,ch=380; x.fillStyle='#171a19'; x.fillRect(cx,cy,cw,ch);
+  const n=Math.max(1,r.length), max=Math.max(cfg.ftp*1.15,...pw.map(v=>v*1.05));
+  const X=i=>cx+i/(n-1||1)*cw, Y=v=>cy+ch-Math.min(v,max)/max*ch;
+  for(let i=0;i<r.length;i++){ const t=r[i][1]; if(t==null)continue; const step=Wk&&Wk.steps[r[i][8]]; x.fillStyle=step&&step.work?'rgba(182,242,58,.28)':'rgba(139,150,143,.25)'; x.fillRect(X(i),Y(t),cw/n+1,cy+ch-Y(t)) }
+  x.strokeStyle=MUTE; x.setLineDash([8,8]); x.lineWidth=2; x.beginPath(); x.moveTo(cx,Y(cfg.ftp)); x.lineTo(cx+cw,Y(cfg.ftp)); x.stroke(); x.setLineDash([]);
+  x.fillStyle=MUTE; x.font='500 24px '+F; x.fillText('FTP '+cfg.ftp,cx+8,Y(cfg.ftp)-8);
+  x.strokeStyle=OK; x.lineWidth=4; x.beginPath(); pw.forEach((v,i)=>{ let t=0,k=0; for(let j=Math.max(0,i-4);j<=i;j++){t+=pw[j];k++} const yy=Y(t/k); i?x.lineTo(X(i),yy):x.moveTo(X(i),yy) }); x.stroke();
+  if(hr.length){ x.strokeStyle=HI; x.lineWidth=2.5; x.beginPath(); let first=true; r.forEach((z,i)=>{ if(!z[5])return; const yy=cy+ch-(z[5]-80)/(190-80)*ch; first?x.moveTo(X(i),yy):x.lineTo(X(i),yy); first=false }); x.stroke();
+    x.fillStyle=HI; x.font='600 26px '+F; x.textAlign='right'; x.fillText('— HR',cx+cw-12,cy+34); x.textAlign='left' }
+  x.fillStyle=OK; x.font='600 26px '+F; x.textAlign='right'; x.fillText('— Power',cx+cw-(hr.length?90:12),cy+34); x.textAlign='left';
+  // reps
+  let yy=805; const show=summ.slice(0,summ.length>4?3:4);
+  show.forEach((z,i)=>{ const Y0=yy+i*58; x.font='600 32px '+F; x.fillStyle=MUTE; x.textAlign='left'; x.fillText(z.label,60,Y0);
+    x.textAlign='right'; x.fillStyle=INK; x.font='700 42px '+F; x.fillText(z.avgOut+' W',800,Y0);
+    x.font='600 30px '+F; x.fillStyle=Math.abs(z.avgOut-z.target)<=z.target*.04?OK:HI; x.fillText('target '+z.target,1020,Y0); x.textAlign='left' });
+  if(summ.length>4){ x.fillStyle=MUTE; x.font='600 30px '+F; x.fillText('+ '+(summ.length-3)+' more intervals',60,yy+3*58) }
+  if(!summ.length){ x.fillStyle=MUTE; x.font='600 32px '+F; x.fillText('Free ride',60,yy) }
+  x.fillStyle=MUTE; x.font='500 26px '+F; x.fillText('Power: 4iiii-equivalent (Kickr +'+cfg.offset+' %)',60,S-40);
+  return c;
+}
+$('shareimg').onclick=async()=>{ try{
+  const c=await summaryCanvas(); const blob=await new Promise(res=>c.toBlob(res,'image/png')); const name='kickit-'+new Date(st.lastDoc.startedAt||Date.now()).toISOString().slice(0,10)+'.png';
+  const file=new File([blob],name,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:st.lastDoc.workout||'Ride'}); return }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); toast('Image saved — add it to the Strava activity');
+ }catch(e){ if(e.name!=='AbortError'){log('Image: '+e.message);toast('Could not make the image')} } };
 $('cfgcopy').onclick=()=>{ const c={}; ['gear','cda','grade',...LEARN.map(x=>x[0])].forEach(k=>{if(cfg[k]!=null)c[k]=cfg[k]}); const t=JSON.stringify(c);
   navigator.clipboard.writeText(t).then(()=>toast('Settings copied — paste them to Claude'),()=>{$('wjson').value=t;$('wjson').closest('details').open=true;toast('Settings are in the paste box')}) };
 $('erg').onclick=()=>{ const s=stepAt(st.stepI); if(!s||s.free||st.override||st.freeMode)return; st.ergPref=!ergOn(s); st.simKey=null; st.lastSent=null; toast(st.ergPref?'ERG on — '+targetOut(s,st.stepEl)+' W':'ERG off — your gears & cadence'); render() };
@@ -536,6 +578,7 @@ async function stravaUpload(doc,rec,summ){
   if(j.error)throw new Error(j.error);
   smsg(j.activity_id?'Uploaded to Strava — activity '+j.activity_id:'Uploaded — Strava is still processing it'); flash('Uploaded to Strava ✓');
 }
+if(/[?&]debug/.test(location.search))window.__kickit={st,summaryCanvas,workouts};
 fillSelect(); showHist(); navMove(0); $('toast').classList.remove('on'); setInterval(tick,1000); autoConnect();
 }
 </script>

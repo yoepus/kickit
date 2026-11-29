@@ -24,6 +24,8 @@ All targets in `workouts.json` are **outdoor watts as read by the 4iiii crank me
 
 **kickit uploads to Strava itself.** Connect once under Settings: Client ID + Secret from strava.com/settings/api, Callback Domain `yoepus.github.io`. Chrome's password manager can save them. After that, **Finish & save** builds a .fit file (power, cadence, HR, speed, one lap per interval) and uploads it as a Virtual Ride. The title is the workout name, and the description lists each rep. Power in the file is outdoor-equivalent: the Kickr reading + offset. The Strava credentials live only in the browser, never in this repo.
 
+**Ride image:** after End ride, **Share ride image** makes a 1080×1080 summary (stats, power + HR over the planned blocks, each rep vs target). On Android it opens the share sheet, so you can pick Strava. Elsewhere it saves the PNG. Strava's public API doesn't allow photo uploads from non-partner apps, so the image has to be added this way.
+
 **Garmin Edge 830 (optional fallback):** pair it to the 4iiii (power) and HR over ANT+, and **not** to the Kickr as a smart trainer. If you record on both, delete one copy on Strava.
 
 ## `workouts.json` format
