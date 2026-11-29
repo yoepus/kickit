@@ -48,6 +48,9 @@ button:disabled{opacity:.45;cursor:default}
 .gear.hit{background:light-dark(#e8f7d4,#24331a)}
 .gear .k{font-size:12px;color:var(--mute)}.gear .gv{font:700 40px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
 button.paired{background:var(--set);color:var(--setink);border-color:var(--set)}
+#toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-150%);background:var(--ink);color:var(--bg);font:700 clamp(28px,6vw,44px)/1.1 'Barlow Condensed',sans-serif;padding:12px 26px;border-radius:16px;z-index:9;transition:transform .2s;max-width:94vw;text-align:center;pointer-events:none}#toast.on{transform:translate(-50%,0)}
+.navf{outline:4px solid var(--hi)!important;outline-offset:3px}
+.gear .k{font-size:15px!important}.gear .gv{font-size:48px!important}
 .brand{display:flex;align-items:center;gap:10px}.brand img{width:34px;height:34px;border-radius:8px;flex:none}
 .grade{display:flex;gap:8px;margin-top:8px;align-items:center}.grade button{flex:1;transition:background .15s}.grade button.hit{background:var(--set);color:var(--setink)}.grade .gval{font:700 28px/1 'Barlow Condensed',sans-serif;min-width:5.5em;text-align:center;font-variant-numeric:tabular-nums}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
@@ -66,6 +69,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
 </style>
 </head>
 <body>
+<div id="toast" role="status" aria-live="polite"></div>
 <div class="wrap">
   <div class="top">
     <div class="brand"><img src="icon.png" alt="kickit"><h1 id="wname">Kickr Workout Controller</h1></div>
@@ -271,23 +275,32 @@ function onClick(dev,dv){
   else if(is(cfg.clickDn))shift(-1);
   else if(is(cfg.clickGup))grade(1);
   else if(is(cfg.clickGdn))grade(-1);
+  else if(is(cfg.clickSel))navSelect();
+  else if(is(cfg.clickLeft))navMove(-1);
+  else if(is(cfg.clickRight))navMove(1);
+  else if(is(cfg.clickGo)){$('go').click();toast($('go').textContent==='Pause'?'Started':'Paused')}
   else if(!cfg.clickUp&&type==='37'){ // Click v1 fallback: protobuf field1 plus, field2 minus, 0 = pressed
     const b=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength); if(b[1]===0x08&&b[2]===0)shift(1); else if(b[3]===0x10&&b[4]===0)shift(-1) }
 }
+const LEARN=[['clickUp','HARDER (+)',1],['clickDn','EASIER (−)',1],['clickGup','GRADE UP',0],['clickGdn','GRADE DOWN',0],
+  ['clickSel','SELECT / A (presses the highlighted button)',0],['clickLeft','MOVE LEFT',0],['clickRight','MOVE RIGHT',0],['clickGo','START / PAUSE (direct)',0]];
 function learn(){
   const msg=$('learnmsg'); if(!live.click.size){msg.textContent='Connect the Click first.';return}
   const ask=(txt)=>new Promise(res=>{msg.textContent=txt;learning={idle:new Set(clickLast.values()),got:v=>{learning=null;res(v)}}});
   const pause=()=>new Promise(r=>setTimeout(r,700));
   const askOpt=(txt)=>{ $('lskip').hidden=false; return new Promise(res=>{ $('lskip').onclick=()=>{learning=null;res(null)}; ask(txt).then(res) }).finally(()=>{$('lskip').hidden=true}) };
-  (async()=>{ const u=await ask('1/4 · Press and release the button for HARDER (+)…'); await pause();
-    const d=await ask('2/4 · Press and release the button for EASIER (−)…');
-    if(u===d){msg.textContent='Both presses looked the same — try again, one button each.';return}
-    cfg.clickUp=u;cfg.clickDn=d;ls.set('cfg',cfg); await pause();
-    const gu=await askOpt('3/4 · Press a button for GRADE UP, or tap Skip…'); await pause();
-    const gd=gu?await askOpt('4/4 · Press a button for GRADE DOWN, or tap Skip…'):null;
-    const taken=[u,d]; cfg.clickGup=gu&&!taken.includes(gu)?gu:null; cfg.clickGdn=gd&&![...taken,gu].includes(gd)?gd:null; ls.set('cfg',cfg);
-    msg.textContent='Learned: + / −'+(cfg.clickGup?', grade up':'')+(cfg.clickGdn?', grade down':'')+'.' })();
+  (async()=>{ const got=[]; const n=LEARN.length;
+    for(let k=0;k<n;k++){ const [key,label,req]=LEARN[k]; const t=(k+1)+'/'+n+' · Press the button for '+label+(req?'…':', or tap Skip…');
+      let v=req?await ask(t):await askOpt(t);
+      if(v&&got.includes(v)){ msg.textContent='That button is already used — skipped.'; v=null; await pause() }
+      if(req&&!v){ msg.textContent='+ and − need two different buttons — start again.'; return }
+      cfg[key]=v; if(v)got.push(v); ls.set('cfg',cfg); await pause() }
+    toast('Click buttons learned'); msg.textContent='Learned: '+LEARN.filter(x=>cfg[x[0]]).map(x=>x[1].split(' (')[0].toLowerCase()).join(', ')+'.' })();
 }
+/* ---------- Click cursor: move between Start/Pause, Skip, Free ride, End ---------- */
+const NAV=['go','skip','frb','end']; let navI=0;
+function navMove(d){ navI=(navI+d+NAV.length)%NAV.length; NAV.forEach((id,k)=>$(id).classList.toggle('navf',k===navI)); toast('▶ '+$(NAV[navI]).textContent) }
+function navSelect(){ const b=$(NAV[navI]); b.click(); toast(b.textContent) }
 
 /* ---------- shifting ---------- */
 function grade(dir){ cfg.grade=Math.max(-5,Math.min(15,Math.round((cfg.grade+dir)*2)/2)); $('sGrade').value=cfg.grade; ls.set('cfg',cfg);
@@ -299,7 +312,8 @@ function shift(dir){
   else { st.bias+=5*dir; flash('Target '+(st.bias>=0?'+':'')+st.bias+' W') }
   render();
 }
-let flashUntil=0; function flash(t){ $('tgs').textContent=t; flashUntil=Date.now()+1800 }
+let flashUntil=0; function flash(t){ $('tgs').textContent=t; flashUntil=Date.now()+1800; toast(t) }
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('on'),1600) }
 
 /* ---------- engine ---------- */
 let ac; function beep(f=880,ms=120){ try{ ac=ac||new AudioContext(); const o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=f; g.gain.value=.08; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+ms/1000) }catch(e){} }
@@ -433,6 +447,9 @@ $('wcopy').onclick=()=>{ if(W)navigator.clipboard.writeText(JSON.stringify(W)).t
 document.addEventListener('keydown',e=>{ if(e.target.matches('input,textarea,select'))return;
   if(['ArrowUp','+','=','AudioVolumeUp','MediaTrackNext'].includes(e.key)){e.preventDefault();shift(1)}
   else if(['ArrowDown','-','AudioVolumeDown','MediaTrackPrevious'].includes(e.key)){e.preventDefault();shift(-1)}
+  else if(e.key==='ArrowLeft'){e.preventDefault();navMove(-1)}
+  else if(e.key==='ArrowRight'){e.preventDefault();navMove(1)}
+  else if(e.key==='Enter'){e.preventDefault();navSelect()}
   else if(['PageUp',']'].includes(e.key)){e.preventDefault();grade(1)}
   else if(['PageDown','['].includes(e.key)){e.preventDefault();grade(-1)}
   else if(e.key===' '){e.preventDefault();$('go').click()} });
@@ -507,7 +524,7 @@ async function stravaUpload(doc,rec,summ){
   if(j.error)throw new Error(j.error);
   smsg(j.activity_id?'Uploaded to Strava — activity '+j.activity_id:'Uploaded — Strava is still processing it'); flash('Uploaded to Strava ✓');
 }
-fillSelect(); showHist(); setInterval(tick,1000); autoConnect();
+fillSelect(); showHist(); navMove(0); $('toast').classList.remove('on'); setInterval(tick,1000); autoConnect();
 }
 </script>
 </body>
