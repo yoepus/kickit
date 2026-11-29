@@ -1,8 +1,16 @@
 # kickit
 
-A one-person indoor training app for a **Wahoo KICKR CORE 2** with **Zwift Cog + Click v2**. It runs in the browser, with no install and no subscription.
+**kickit** is a simple, free web app I built (Yoed Anis) to connect my **Wahoo KICKR CORE 2**, **Zwift Cog + Click** and my **heart-rate monitors** directly in the browser, and to show the information I need during structured workouts. You don't need Zwift or a subscription, and there's nothing to install.
 
-**Open it:** https://yoepus.github.io/kickit/ in **Chrome** on Android or Windows. Web Bluetooth doesn't work on iPhone or inside the Claude app.
+It runs in **Chrome on desktop (Windows/Mac/Linux) or Android**. Open the page, connect your devices over Bluetooth and ride. iPhone/Safari isn't supported, because it has no Web Bluetooth.
+
+**Open it:** https://yoepus.github.io/kickit/
+
+It's freely available: anyone can use it, fork it, and change or extend it however they like (MIT licence, see [LICENSE](LICENSE)). It's built around my own setup, so expect to change `workouts.json` and the settings for yours.
+
+![Example ride image kickit generates after a session (sample data)](docs/ride-image.png)
+
+*The ride summary image kickit generates after a session, shown here with sample data. Save or share it, then add it to your Strava activity.*
 
 ## What it does
 
@@ -55,7 +63,7 @@ All targets in `workouts.json` are **outdoor watts as read by the 4iiii crank me
 | `erg` | Override ERG for the step. Default: work steps ERG, others use your gears with the target shown as "Aim". The **ERG on/off** button flips it for the current step |
 | `label` | Text shown during the step |
 
-Workouts are maintained by Claude as part of the training plan and pushed here. The app picks up changes the next time it's opened.
+My workouts are written for my own training plan and pushed here. Replace them with yours in a fork. The app picks up changes the next time it's opened.
 
 ## Troubleshooting
 
@@ -63,3 +71,12 @@ Workouts are maintained by Claude as part of the training plan and pushed here. 
 - **Devices don't reconnect on reload:** enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
 - **Click presses do nothing:** Settings → Teach Click buttons, then press + and −. If that fails, copy the Connection log.
 - **"Release trainer"** in Settings ends ERG control, for example before switching to another app.
+
+## Using it for your own setup
+
+1. **Fork** this repo and turn on GitHub Pages (Settings → Pages → Deploy from branch `main`, `/ (root)`).
+2. Edit `workouts.json`: set your FTP, weight and trainer offset in `config`, and add your workouts.
+3. Open your Pages link in Chrome, connect the trainer, Click and HR, then run **Settings → Teach Click buttons** once.
+4. Optional: create your own Strava API app (Callback Domain = your `github.io` domain) for automatic uploads.
+
+Everything is one file, `index.html`, plain HTML/CSS/JS with no build step. Pull requests and forks are welcome.
