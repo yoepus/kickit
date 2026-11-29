@@ -42,7 +42,7 @@ button:disabled{opacity:.45;cursor:default}
 .ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
 .ctl{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) repeat(4,minmax(0,1fr))}
 #erg.ergon{background:var(--set);color:var(--setink);border-color:var(--set)}
-#end.arm{background:var(--hi);color:#0d0f0e;border-color:var(--hi)}
+#end.arm,#forget.arm{background:var(--hi);color:#0d0f0e;border-color:var(--hi)}
 .ctl .shift{font:700 40px/1 'Barlow Condensed',sans-serif;min-height:80px;transition:background .15s,color .15s}
 .ctl .shift.hit{background:var(--ok);color:#0d0f0e;border-color:var(--ok)}
 .gear{background:var(--panel);border:1px solid var(--line);border-radius:10px;text-align:center;padding:6px;transition:background .15s}
@@ -134,7 +134,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
       <div><label>&nbsp;</label><button id="bS" type="submit" style="width:100%">Connect Strava</button></div>
     </form>
     <p class="note" id="stravamsg">Strava details stay in this browser (and Chrome’s password manager if you save them) — never in the GitHub repo.</p>
-    <div class="row"><button id="learn">Teach Click buttons</button><button id="lskip" hidden>Skip</button><button id="cfgcopy">Copy settings for Claude</button><button id="ftmsfree">Release trainer (stop ERG)</button></div>
+    <div class="row"><button id="learn">Teach Click buttons</button><button id="lskip" hidden>Skip</button><button id="forget">Forget all devices</button><button id="cfgcopy">Copy settings for Claude</button><button id="ftmsfree">Release trainer (stop ERG)</button></div>
     <p class="note" id="learnmsg"></p>
   </details>
 
@@ -436,7 +436,7 @@ function showHist(){
 }
 /* ---------- UI ---------- */
 function chip(id,on){$(id).classList.toggle('on',on)}
-function btFail(e){ log((e.name||'Error')+': '+e.message); if(!/cancel/i.test(e.message||''))toast((e.message||e.name||'Bluetooth error').slice(0,80)); if(e.name==='NotFoundError')return;
+function btFail(e){ log((e.name||'Error')+': '+e.message); if(/not permitted|already|in use|busy/i.test(e.message||'')){toast('Device busy — disconnect it from the other phone/PC or app first');return} if(!/cancel/i.test(e.message||''))toast((e.message||e.name||'Bluetooth error').slice(0,80)); if(e.name==='NotFoundError')return;
   if(e.name==='SecurityError'||e.name==='NotAllowedError'&&/policy|permission/i.test(e.message)) btWarn('This view blocks Bluetooth. Open https://yoepus.github.io/kickit/ in Chrome.') }
 function btWarn(t){$('btwarn').hidden=false;$('btwarn').textContent=t}
 if(!navigator.bluetooth)btWarn('Bluetooth isn’t available in this browser. Use Chrome on Android or Windows (not iPhone, not the Claude app’s built-in view).');
@@ -448,6 +448,13 @@ $('up').onclick=()=>shift(1); $('dn').onclick=()=>shift(-1); $('gup').onclick=()
 $('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running)setSim(0,12); try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
 $('skip').onclick=()=>{ const s=stepAt(st.stepI); if(!s)return; st.el+=s.d-st.stepEl; st.stepEl=s.d; tick() };
 $('fin').onclick=finish;
+$('forget').onclick=async()=>{ const b=$('forget'); if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to forget';setTimeout(()=>{b.classList.remove('arm');b.textContent='Forget all devices'},3000);return}
+  b.classList.remove('arm'); b.textContent='Forget all devices';
+  try{ cpw([0x01]) }catch(e){}
+  for(const role of ['trainer','click','hr'])for(const d of [...live[role]]){ try{d.gatt.disconnect()}catch(e){} }
+  try{ for(const d of await navigator.bluetooth.getDevices()){ try{await d.forget()}catch(e){} } }catch(e){}
+  for(const k in roles)delete roles[k]; ls.set('roles',roles); ['trainer','click','hr'].forEach(r=>{live[r].clear();status(r)}); st.cp=null;
+  toast('Devices forgotten on this browser'); log('All devices forgotten') };
 /* ---------- ride summary image (for Strava photos) ---------- */
 async function summaryCanvas(){
   try{await document.fonts.ready}catch(e){}
