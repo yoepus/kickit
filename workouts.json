@@ -17,43 +17,43 @@
   },
   "workouts": [
     {
-      "id": "test5-2026-11-29",
+      "id": "test3-2026-11-29",
       "date": "2026-11-29",
-      "name": "Quick test — 5 min",
+      "name": "Quick test — 3 min",
       "steps": [
         {
-          "d": 60,
+          "d": 30,
           "w": [
             100,
             130
           ],
-          "label": "Spin up"
+          "label": "Spin up — your gears"
         },
         {
-          "d": 60,
+          "d": 45,
           "w": 180,
           "work": 1,
-          "label": "ERG check — holds 180 W?"
+          "label": "ERG 180 W"
         },
         {
-          "d": 60,
+          "d": 45,
           "w": 200,
           "cad": "60–65",
           "work": 1,
-          "label": "Low cadence 200 W — try + / −"
+          "label": "ERG 200 W at 60–65 rpm"
         },
         {
-          "d": 60,
+          "d": 30,
           "free": 1,
-          "label": "Free ride — try the gears"
+          "label": "Free ride — gears & grade"
         },
         {
-          "d": 60,
+          "d": 30,
           "w": [
             120,
             100
           ],
-          "label": "Cool-down"
+          "label": "Cool-down — your gears"
         }
       ]
     }

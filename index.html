@@ -161,7 +161,7 @@ const fmt=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floo
 
 /* ---------- built-in workouts (targets = outdoor 4iiii watts) ---------- */
 const BUILTIN=[
- {id:'test5',name:'Quick test — 5 min',steps:[{d:60,w:[100,130],label:'Spin up'},{d:60,w:180,work:1,label:'ERG check — holds 180 W?'},{d:60,w:200,cad:'60–65',work:1,label:'Low cadence 200 W — try + / −'},{d:60,free:1,label:'Free ride — try the gears'},{d:60,w:[120,100],label:'Cool-down'}]},
+ {id:'test3',name:'Quick test — 3 min',steps:[{d:30,w:[100,130],label:'Spin up — your gears'},{d:45,w:180,work:1,label:'ERG 180 W'},{d:45,w:200,cad:'60–65',work:1,label:'ERG 200 W at 60–65 rpm'},{d:30,free:1,label:'Free ride — gears & grade'},{d:30,w:[120,100],label:'Cool-down — your gears'}]},
  {id:'lc3x12',name:'Low-cadence 3×12 @ 195 W',steps:[
   {d:480,w:[110,140],label:'Warm-up'},{d:30,w:140,cad:'90',label:'Opener'},{d:60,w:120,label:'Easy'},{d:30,w:140,cad:'90',label:'Opener'},{d:120,w:128,label:'Easy'},
   {d:720,w:195,cad:'60–65',work:1,label:'Rep 1 of 3'},{d:240,w:120,label:'Recover'},
@@ -382,7 +382,7 @@ function fillSelect(){
   let pick=workouts.findIndex(w=>w.date===today); if(pick<0)pick=workouts.findIndex(w=>w.date&&w.date>today); if(pick<0)pick=0;
   if(!st.el){sel.value=pick;choose(pick)}
 }
-function choose(i){ if(st.running)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false;st.sumP=0;st.nP=0;st.iKey=null;st.iSum=0;st.iN=0; $('wname').textContent=W.name; render() }
+function choose(i){ if(st.running&&st.rec.length&&!st.ending)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false;st.sumP=0;st.nP=0;st.iKey=null;st.iSum=0;st.iN=0;st.ergPref=null;st.running=false;st.pw=[]; $('wname').textContent=W.name; render() }
 function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new Error('needs steps'); w.steps.forEach(s=>{if(!(s.d>0))throw new Error('every step needs d (seconds)'); if(!s.free&&s.w==null)throw new Error('steps need w (watts) or free:1')}); w.name=String(w.name||'Pasted workout'); return w }
 
 /* ---------- planned workouts from the site's workouts.json (GitHub Pages) ---------- */
@@ -411,14 +411,15 @@ let db=null;
 
 async function finish(){
   if(!st.rec.length){flash('Nothing recorded yet');return}
-  st.running=false; setSim(0,12); const r=st.rec;
+  st.running=false; setSim(0,12); const r=st.rec.slice();
   const summ=[]; if(W)W.steps.forEach((s,i)=>{const rows=r.filter(x=>x[8]===i&&x[2]>0); if(s.work&&rows.length){const avg=k=>Math.round(rows.reduce((a,x)=>a+(x[k]||0),0)/rows.length); summ.push({step:i+1,label:s.label,target:targetOut(s,0),avgOut:avg(2),avgKickr:avg(3),cad:avg(4),hrEnd:rows[rows.length-1][5]})}});
   const doc={workout:W?W.name:'', workoutId:W?W.id:'', startedAt:st.startedAt, seconds:Math.round(st.el), bias:st.bias, offsetPct:cfg.offset, work:summ, freeSeconds:r.filter(x=>x[8]===-1).length, samples:r.filter((_,i)=>i%5===0)};
   const wa=summ.length?Math.round(summ.reduce((a,x)=>a+x.avgOut,0)/summ.length):null;
   const h=ls.get('hist',[]); h.unshift({at:st.startedAt||Date.now(),name:doc.workout,sec:doc.seconds,work:summ.length,avg:wa,id:doc.workoutId}); ls.set('hist',h.slice(0,5)); showHist();
   if(sv.refresh&&!st.uploaded){ st.uploaded=true; stravaUpload(doc,r,summ).catch(e=>{st.uploaded=false;smsg('Upload failed: '+e.message);flash('Strava upload failed — see Settings')}) }
   if(db){ try{ await db.collection('sessions').doc(new Date(st.startedAt||Date.now()).toISOString().slice(0,16).replace(/[:T]/g,'-')).set(doc); flash('Saved — Claude can read this session'); log('Session saved') }catch(e){log('Save failed: '+e.message);flash('Save failed — see log')} }
-  else { $('wjson').value=JSON.stringify(doc); $('wjson').closest('details').open=true; flash('No plan sync here — session JSON is in the paste box') }
+  st.lastDoc=doc;
+  const keep=+$('wsel').value; choose(keep); toast(sv.refresh?'Ride ended — uploading to Strava':'Ride ended — saved');
   render();
 }
 
