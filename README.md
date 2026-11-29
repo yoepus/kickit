@@ -1,4 +1,61 @@
 # kickit
 
-Kickr Core 2 workout controller (Web Bluetooth). Open https://yoepus.github.io/kickit/ in Chrome.
-Planned workouts live in workouts.json. Targets are outdoor (4iiii) watts; the app applies the Kickr offset.
+A one-person indoor training app for a **Wahoo KICKR CORE 2** with **Zwift Cog + Click v2**. It runs in the browser, with no install and no subscription.
+
+**Open it:** https://yoepus.github.io/kickit/ in **Chrome** on Android or Windows. Web Bluetooth doesn't work on iPhone or inside the Claude app.
+
+## What it does
+
+- **ERG control** of the Kickr over Bluetooth (FTMS). The trainer holds each interval's target watts.
+- **Planned workouts load automatically** from `workouts.json` in this repo. On open, today's session (or the next one) is preselected.
+- **Zwift Click shifting.** In a workout, + / − move work-interval targets by ±5 W. In free ride they change between 24 virtual gears, where the app sets trainer resistance from gear, cadence, rider mass, CdA and grade.
+- **Free ride at any time.** "Free ride now" pauses the workout clock mid-interval, and "Back to workout" resumes it. After the last interval the app stays in free ride until you press Finish.
+- **Heart rate** from any Bluetooth strap (Polar Verity Sense, Polar H10), or from the Kickr if it relays one.
+- **Remembers devices.** After the first pairing it reconnects the Kickr, Clicks and HR on load. The buttons turn green when paired.
+- **Last 5 sessions** listed on the page, stored in the browser.
+- **Big-number screen** built for riding: power vs target (green = within 4 %, amber = high, blue = low), interval countdown with beeps, cadence vs target range, HR as % of max, and the workout profile.
+
+## Power: outdoor-equivalent watts
+
+All targets in `workouts.json` are **outdoor watts as read by the 4iiii crank meter**, the numbers the training plan uses. The Kickr reads lower: a side-by-side ride on 29 Nov 2026 measured **5.4 %**. The app sends `target × (1 − offset)` to the Kickr and shows the Kickr reading lifted back to outdoor-equivalent watts. You can change the offset under Settings or in `workouts.json → config.offset`.
+
+## Recording and Strava
+
+The **Garmin Edge 830** is the recorder. Pair it to the 4iiii (power) and the HR sensor over ANT+, and **not** to the Kickr as a smart trainer, or the Edge and the app fight over resistance. The Edge syncs to Garmin Connect and on to Strava.
+
+*In testing:* a Connect Strava button under Settings checks whether Strava allows direct uploads from a browser. The Strava Client ID and Secret are kept only in that browser's storage, never in this repo.
+
+## `workouts.json` format
+
+```json
+{
+  "config": { "offset": 5.4, "ftp": 233, "mass": 94 },
+  "workouts": [
+    { "id": "lc-2026-12-07", "date": "2026-12-07", "name": "Low-cadence 3×12 @ 195 W",
+      "steps": [
+        { "d": 600, "w": [110, 140], "label": "Warm-up" },
+        { "d": 720, "w": 195, "cad": "60–65", "work": 1, "label": "Rep 1 of 3" },
+        { "d": 240, "w": 120, "label": "Recover" },
+        { "d": 300, "free": 1, "label": "Free ride" }
+      ] }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `d` | Step length in seconds |
+| `w` | Target in outdoor watts. A number for steady, `[from, to]` for a ramp |
+| `work` | `1` marks a work interval: + / − bias applies, and the step is summarised after the ride |
+| `cad` | Cadence target shown on screen (`"60–65"`, `"90"`) |
+| `free` | `1` makes it a free-ride step with gears and no ERG target |
+| `label` | Text shown during the step |
+
+Workouts are maintained by Claude as part of the training plan and pushed here. The app picks up changes the next time it's opened.
+
+## Troubleshooting
+
+- **A button won't go green:** close Zwift and the Wahoo app, because the Kickr allows only a few Bluetooth connections. Press a Click button to wake it.
+- **Devices don't reconnect on reload:** enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
+- **Click presses do nothing:** Settings → Teach Click buttons, then press + and −. If that fails, copy the Connection log.
+- **"Release trainer"** in Settings ends ERG control, for example before switching to another app.
