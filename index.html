@@ -116,12 +116,12 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
       <div><label for="sGear">Gear (1–24)</label><input id="sGear" type="number" min="1" max="24"></div>
     </div>
     <p class="note">Targets in workouts are outdoor (4iiii) watts, as in the plan; the app sends them to the Kickr lowered by this %. Measured 29 Nov: 5.4 %.</p>
-    <div class="set" style="margin-top:8px">
-      <div><label for="sSid">Strava Client ID</label><input id="sSid" inputmode="numeric" autocomplete="off"></div>
-      <div><label for="sSsec">Strava Client Secret</label><input id="sSsec" type="password" autocomplete="off"></div>
-      <div><label>&nbsp;</label><button id="bS" style="width:100%">Connect Strava</button></div>
-    </div>
-    <p class="note" id="stravamsg">Strava details stay in this browser only — never in the GitHub repo.</p>
+    <form id="sForm" class="set" style="margin-top:8px" method="post" action="./">
+      <div><label for="sSid">Strava Client ID</label><input id="sSid" name="username" autocomplete="username" inputmode="numeric"></div>
+      <div><label for="sSsec">Strava Client Secret</label><input id="sSsec" name="password" type="password" autocomplete="current-password"></div>
+      <div><label>&nbsp;</label><button id="bS" type="submit" style="width:100%">Connect Strava</button></div>
+    </form>
+    <p class="note" id="stravamsg">Strava details stay in this browser (and Chrome’s password manager if you save them) — never in the GitHub repo.</p>
     <div class="row"><button id="learn">Teach Click buttons</button><button id="ftmsfree">Release trainer (stop ERG)</button></div>
     <p class="note" id="learnmsg"></p>
   </details>
@@ -400,7 +400,7 @@ document.addEventListener('keydown',e=>{ if(e.target.matches('input,textarea,sel
   else if(e.key===' '){e.preventDefault();$('go').click()} });
 /* ---------- Strava connection test (login + one API read) ---------- */
 const sv=Object.assign({id:'',secret:'',refresh:'',access:'',exp:0,athlete:''},ls.get('strava',{}));
-$('sSid').value=sv.id; $('sSsec').value=sv.secret;
+if(sv.id)$('sSid').value=sv.id; if(sv.secret)$('sSsec').value=sv.secret;
 const smsg=t=>{$('stravamsg').textContent=t;log('Strava: '+t)};
 const REDIR=location.origin+location.pathname;
 async function tokenCall(params){
@@ -417,7 +417,7 @@ async function stravaCheck(){
     const a=await r.json(); chip('cS',true); $('bS').classList.add('paired'); $('bS').textContent='✓ Strava'; smsg('Strava connected as '+a.firstname+' '+a.lastname+' — browser access works. Tell Claude: "Strava passed".') }
   catch(e){ chip('cS',false); smsg('Strava blocked or failed ('+(e.message||e.name)+'). Tell Claude: "Strava failed" — the Edge stays the recorder.') }
 }
-$('bS').onclick=()=>{ sv.id=$('sSid').value.trim(); sv.secret=$('sSsec').value.trim(); ls.set('strava',sv);
+$('sForm').onsubmit=e=>{ e.preventDefault(); sv.id=$('sSid').value.trim(); sv.secret=$('sSsec').value.trim(); ls.set('strava',sv);
   if(!/^https:/.test(location.protocol)){smsg('Open the app from https://yoepus.github.io/kickit/ to connect Strava.');return}
   if(!sv.id||!sv.secret){smsg('Paste the Client ID and Client Secret from strava.com/settings/api first.');return}
   location.href='https://www.strava.com/oauth/authorize?client_id='+encodeURIComponent(sv.id)+'&response_type=code&approval_prompt=auto&scope=read,activity:write&redirect_uri='+encodeURIComponent(REDIR) };
