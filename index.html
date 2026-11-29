@@ -205,8 +205,10 @@ async function autoConnect(){
 }
 
 /* ---------- FTMS ---------- */
+/* connect with retries: some sensors (Polar Verity Sense) drop the first connection */
+async function gconn(dev,svcId){ let e0; for(let i=0;i<4;i++){ try{ const g=dev.gatt.connected?dev.gatt:await dev.gatt.connect(); await new Promise(r=>setTimeout(r,250*(i+1))); const svc=await g.getPrimaryService(svcId); return {g,svc} }catch(e){ e0=e; log((dev.name||'device')+': retry '+(i+1)+' ('+e.message.slice(0,50)+')'); await new Promise(r=>setTimeout(r,700)) } } throw e0 }
 async function setupTrainer(dev){
-  const gatt=await dev.gatt.connect(); const svc=await gatt.getPrimaryService(FTMS);
+  const {svc}=await gconn(dev,FTMS);
   const ibd=await svc.getCharacteristic(IBD); await ibd.startNotifications(); ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value));
   const cp=await svc.getCharacteristic(FCP); await cp.startNotifications(); cp.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; if(v.getUint8(0)===0x80&&v.getUint8(2)!==1)log('Kickr refused op 0x'+v.getUint8(1).toString(16)+' result '+v.getUint8(2))});
   st.trainer=dev; st.cp=cp; st.lastSent=null;
@@ -229,7 +231,7 @@ function parseIBD(dv){
 
 /* ---------- Heart rate ---------- */
 async function setupHR(dev){
-  const g=await dev.gatt.connect(); const c=await (await g.getPrimaryService(HRS)).getCharacteristic(HRM);
+  const {svc}=await gconn(dev,HRS); const c=await svc.getCharacteristic(HRM);
   await c.startNotifications(); c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;st.hr=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1);st.hrSrc=dev.name||'strap'});
   live.hr.clear(); live.hr.add(dev); status('hr'); log('HR: '+(dev.name||'strap'));
 }
@@ -237,7 +239,7 @@ async function setupHR(dev){
 /* ---------- Zwift Click (v1/v2): plain RideOn handshake, buttons learned ---------- */
 let learning=null; const clickLast=new Map();
 async function setupClick(dev){
-  const g=await dev.gatt.connect(); let svc; try{svc=await g.getPrimaryService(ZS)}catch(e){svc=await g.getPrimaryService(0xfc82)}
+  let svc; try{svc=(await gconn(dev,ZS)).svc}catch(e){svc=(await gconn(dev,0xfc82)).svc}
   const a=await svc.getCharacteristic(ZA); await a.startNotifications(); a.addEventListener('characteristicvaluechanged',e=>onClick(dev,e.target.value));
   try{const tx=await svc.getCharacteristic(ZTX); await tx.startNotifications(); tx.addEventListener('characteristicvaluechanged',e=>log('Click says: '+hex(e.target.value)))}catch(e){}
   const rx=await svc.getCharacteristic(ZRX); const hi=new TextEncoder().encode('RideOn'); try{await rx.writeValueWithResponse(hi)}catch(e){await rx.writeValueWithoutResponse(hi)}
@@ -286,7 +288,7 @@ function tick(){
       else if(s&&s.d-st.stepEl<=3.05&&s.d-st.stepEl>0)beep(660,80); }
     const tOut=st.override||st.freeMode||!s||s.free?null:targetOut(s,st.stepEl);
     if(tOut!=null)setErg(toKickr(tOut)); else { st.ft=(st.ft||0)*0.6+freePower()*0.4; setErg(toKickr(st.ft)) }
-    st.rec.push([Math.round(st.el),tOut,Math.round(outW),st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI]);
+    st.rec.push([Math.round(st.el),tOut,Math.round(outW),st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI,Date.now(),st.spd||0]);
   }
   render();
 }
@@ -330,7 +332,7 @@ function fillSelect(){
   let pick=workouts.findIndex(w=>w.date===today); if(pick<0)pick=workouts.findIndex(w=>w.date&&w.date>today); if(pick<0)pick=0;
   if(!st.el){sel.value=pick;choose(pick)}
 }
-function choose(i){ if(st.running)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null; $('wname').textContent=W.name; render() }
+function choose(i){ if(st.running)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false; $('wname').textContent=W.name; render() }
 function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new Error('needs steps'); w.steps.forEach(s=>{if(!(s.d>0))throw new Error('every step needs d (seconds)'); if(!s.free&&s.w==null)throw new Error('steps need w (watts) or free:1')}); w.name=String(w.name||'Pasted workout'); return w }
 
 /* ---------- planned workouts from the site's workouts.json (GitHub Pages) ---------- */
@@ -361,6 +363,7 @@ async function finish(){
   const doc={workout:W?W.name:'', workoutId:W?W.id:'', startedAt:st.startedAt, seconds:Math.round(st.el), bias:st.bias, offsetPct:cfg.offset, work:summ, freeSeconds:r.filter(x=>x[8]===-1).length, samples:r.filter((_,i)=>i%5===0)};
   const wa=summ.length?Math.round(summ.reduce((a,x)=>a+x.avgOut,0)/summ.length):null;
   const h=ls.get('hist',[]); h.unshift({at:st.startedAt||Date.now(),name:doc.workout,sec:doc.seconds,work:summ.length,avg:wa,id:doc.workoutId}); ls.set('hist',h.slice(0,5)); showHist();
+  if(sv.refresh&&!st.uploaded){ st.uploaded=true; stravaUpload(doc,r,summ).catch(e=>{st.uploaded=false;smsg('Upload failed: '+e.message);flash('Strava upload failed — see Settings')}) }
   if(db){ try{ await db.collection('sessions').doc(new Date(st.startedAt||Date.now()).toISOString().slice(0,16).replace(/[:T]/g,'-')).set(doc); flash('Saved — Claude can read this session'); log('Session saved') }catch(e){log('Save failed: '+e.message);flash('Save failed — see log')} }
   else { $('wjson').value=JSON.stringify(doc); $('wjson').closest('details').open=true; flash('No plan sync here — session JSON is in the paste box') }
   render();
@@ -427,6 +430,48 @@ $('sForm').onsubmit=e=>{ e.preventDefault(); sv.id=$('sSid').value.trim(); sv.se
     try{ saveSv(await tokenCall({code,grant_type:'authorization_code'})); await stravaCheck() }catch(e){ smsg('Strava blocked the sign-in from the browser ('+(e.message||e.name)+'). Tell Claude: "Strava failed".') } }
   else if(sv.refresh) stravaCheck();
 })();
+/* ---------- FIT file (activity) ---------- */
+/*FIT-START*/
+function buildFit(rec,meta){
+  const T0=631065600, ft=ms=>Math.round(ms/1000)-T0;
+  const out=[]; const u8=v=>out.push(v&255), u16=v=>{u8(v);u8(v>>8)}, u32=v=>{u16(v&65535);u16(Math.floor(v/65536))};
+  const defs={}; let local=0;
+  const BT={enum:0x00,u8:0x02,u16:0x84,u32:0x86,u32z:0x8c}, SZ={enum:1,u8:1,u16:2,u32:4,u32z:4};
+  function msg(name,gnum,fields,vals){ // fields: [[num,type],...]
+    let d=defs[name]; if(!d){ d=defs[name]={l:local++,fields}; u8(0x40|d.l);u8(0);u8(0);u16(gnum);u8(fields.length); fields.forEach(([n,t])=>{u8(n);u8(SZ[t]);u8(BT[t])}) }
+    u8(d.l); fields.forEach(([n,t],i)=>{ let v=vals[i]; const inv={enum:255,u8:255,u16:65535,u32:4294967295,u32z:0}[t]; if(v==null||isNaN(v))v=inv; v=Math.max(0,Math.round(v)); ({enum:u8,u8:u8,u16:u16,u32:u32,u32z:u32})[t](v) }) }
+  const rows=rec.filter(x=>x[9]); if(!rows.length)throw new Error('no samples');
+  const start=rows[0][9], end=rows[rows.length-1][9];
+  msg('file_id',0,[[0,'enum'],[1,'u16'],[2,'u16'],[3,'u32z'],[4,'u32']],[4,255,1,(start/1000)%4294967295,ft(start)]);
+  msg('event',21,[[253,'u32'],[0,'enum'],[1,'enum']],[ft(start),0,0]);
+  let dist=0,prevT=start; const laps=[]; let lap=null;
+  rows.forEach(x=>{ const t=x[9]; const v=(x[10]||0)/3.6; dist+=v*Math.max(0,Math.min(3,(t-prevT)/1000)); prevT=t;
+    msg('record',20,[[253,'u32'],[3,'u8'],[4,'u8'],[7,'u16'],[6,'u16'],[5,'u32']],[ft(t),x[5],x[4],x[2],v*1000,dist*100]);
+    const key=x[8]; if(!lap||lap.key!==key){ if(lap)laps.push(lap); lap={key,s:t,e:t,p:0,n:0,d0:dist,d1:dist} } lap.e=t; lap.p+=x[2]||0; lap.n++; lap.d1=dist });
+  if(lap)laps.push(lap);
+  laps.forEach(L=>{ const dur=(L.e-L.s)/1000+1; msg('lap',19,[[253,'u32'],[2,'u32'],[7,'u32'],[8,'u32'],[9,'u32'],[19,'u16'],[0,'enum'],[1,'enum'],[25,'enum'],[39,'enum']],[ft(L.e),ft(L.s),dur*1000,dur*1000,(L.d1-L.d0)*100,L.p/L.n,9,1,2,58]) });
+  const P=rows.reduce((a,x)=>a+(x[2]||0),0)/rows.length, hrs=rows.filter(x=>x[5]), H=hrs.length?hrs.reduce((a,x)=>a+x[5],0)/hrs.length:null, dur=(end-start)/1000+1;
+  msg('event_stop',21,[[253,'u32'],[0,'enum'],[1,'enum']],[ft(end),0,4]);
+  msg('session',18,[[253,'u32'],[2,'u32'],[7,'u32'],[8,'u32'],[9,'u32'],[5,'enum'],[6,'enum'],[0,'enum'],[1,'enum'],[25,'u16'],[26,'u16'],[20,'u16'],[16,'u8']],[ft(end),ft(start),dur*1000,rows.length*1000,dist*100,2,58,8,1,0,laps.length,P,H]);
+  msg('activity',34,[[253,'u32'],[0,'u32'],[1,'u16'],[2,'enum'],[3,'enum'],[4,'enum']],[ft(end),rows.length*1000,1,0,26,1]);
+  const crcT=[0x0000,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];
+  const crc=(arr)=>{let c=0;for(const b of arr){let t=crcT[c&0xF];c=(c>>4)&0x0FFF;c=c^t^crcT[b&0xF];t=crcT[c&0xF];c=(c>>4)&0x0FFF;c=c^t^crcT[(b>>4)&0xF]}return c};
+  const hdr=[14,0x20,2132&255,2132>>8,out.length&255,(out.length>>8)&255,(out.length>>16)&255,(out.length>>>24)&255,46,70,73,84];
+  const hc=crc(hdr); hdr.push(hc&255,hc>>8);
+  const all=hdr.concat(out); const fc=crc(all); all.push(fc&255,fc>>8);
+  return new Uint8Array(all);
+}
+/*FIT-END*/
+async function stravaUpload(doc,rec,summ){
+  smsg('Uploading to Strava…'); const fit=buildFit(rec,doc);
+  const desc=(summ.length?summ.map(x=>x.label+': '+x.avgOut+' W (target '+x.target+')'+(x.cad?' · '+x.cad+' rpm':'')).join('\n')+'\n':'')+'Power = Kickr +'+cfg.offset+' % (4iiii-equivalent). Recorded with kickit.';
+  const fd=new FormData(); fd.append('file',new Blob([fit],{type:'application/octet-stream'}),'kickit-'+(doc.startedAt||Date.now())+'.fit');
+  fd.append('data_type','fit'); fd.append('name',doc.workout||'Indoor ride'); fd.append('description',desc); fd.append('trainer','1'); fd.append('sport_type','VirtualRide'); fd.append('external_id','kickit-'+(doc.startedAt||Date.now()));
+  const t=await stravaToken(); let r=await fetch('https://www.strava.com/api/v3/uploads',{method:'POST',headers:{Authorization:'Bearer '+t},body:fd}); let j=await r.json(); if(!r.ok)throw new Error(j.message||('HTTP '+r.status));
+  for(let i=0;i<12&&!j.activity_id&&!j.error;i++){ await new Promise(r=>setTimeout(r,2500)); r=await fetch('https://www.strava.com/api/v3/uploads/'+j.id,{headers:{Authorization:'Bearer '+t}}); j=await r.json() }
+  if(j.error)throw new Error(j.error);
+  smsg(j.activity_id?'Uploaded to Strava — activity '+j.activity_id:'Uploaded — Strava is still processing it'); flash('Uploaded to Strava ✓');
+}
 fillSelect(); showHist(); setInterval(tick,1000); autoConnect();
 }
 </script>

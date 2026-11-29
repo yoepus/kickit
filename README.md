@@ -21,9 +21,9 @@ All targets in `workouts.json` are **outdoor watts as read by the 4iiii crank me
 
 ## Recording and Strava
 
-The **Garmin Edge 830** is the recorder. Pair it to the 4iiii (power) and the HR sensor over ANT+, and **not** to the Kickr as a smart trainer, or the Edge and the app fight over resistance. The Edge syncs to Garmin Connect and on to Strava.
+**kickit uploads to Strava itself.** Connect once under Settings: Client ID + Secret from strava.com/settings/api, Callback Domain `yoepus.github.io`. Chrome's password manager can save them. After that, **Finish & save** builds a .fit file (power, cadence, HR, speed, one lap per interval) and uploads it as a Virtual Ride. The title is the workout name, and the description lists each rep. Power in the file is outdoor-equivalent: the Kickr reading + offset. The Strava credentials live only in the browser, never in this repo.
 
-*In testing:* a Connect Strava button under Settings checks whether Strava allows direct uploads from a browser. The Strava Client ID and Secret are kept only in that browser's storage, never in this repo.
+**Garmin Edge 830 (optional fallback):** pair it to the 4iiii (power) and HR over ANT+, and **not** to the Kickr as a smart trainer. If you record on both, delete one copy on Strava.
 
 ## `workouts.json` format
 
