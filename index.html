@@ -40,7 +40,8 @@ button:disabled{opacity:.45;cursor:default}
 .fig{position:relative;height:120px;margin-top:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .fig svg{position:absolute;inset:0;width:100%;height:100%}
 .ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
-.ctl{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+.ctl{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) repeat(4,minmax(0,1fr))}
+#erg.ergon{background:var(--set);color:var(--setink);border-color:var(--set)}
 #end.arm{background:var(--hi);color:#0d0f0e;border-color:var(--hi)}
 .ctl .shift{font:700 40px/1 'Barlow Condensed',sans-serif;min-height:80px;transition:background .15s,color .15s}
 .ctl .shift.hit{background:var(--ok);color:#0d0f0e;border-color:var(--ok)}
@@ -79,7 +80,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
 
   <div class="grid">
     <div class="m big"><div class="k">Power 3s</div><div class="v" id="pw">–</div><div class="s" id="pws">Kickr reads – W</div></div>
-    <div class="m big"><div class="k">Target</div><div class="v" id="tg">–</div><div class="s" id="tgs">–</div></div>
+    <div class="m big"><div class="k" id="tgk">Target</div><div class="v" id="tg">–</div><div class="s" id="tgs">–</div></div>
     <div class="m"><div class="k">Left</div><div class="v" id="il">–</div><div class="s" id="ils">–</div></div>
     <div class="m"><div class="k">Cad</div><div class="v" id="cd">–</div><div class="s" id="cds">rpm</div></div>
     <div class="m"><div class="k">HR</div><div class="v" id="hr">–</div><div class="s" id="hrs">bpm</div></div>
@@ -95,6 +96,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
     <button class="shift" id="up" aria-label="Harder">+</button>
     <button class="pri" id="go">Start</button>
     <button id="skip">Skip interval</button>
+    <button id="erg">ERG on</button>
     <button id="end">End ride</button>
   </div>
   <div class="grade"><button id="gdn" aria-label="Grade down">Grade −</button><div class="gval" id="gval">0 %</div><button id="gup" aria-label="Grade up">Grade +</button></div>
@@ -252,8 +254,8 @@ function parseIBD(dv){
 /* ---------- Heart rate ---------- */
 async function setupHR(dev){
   const {svc}=await gconn(dev,HRS); const c=await svc.getCharacteristic(HRM);
-  await c.startNotifications(); c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;st.hr=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1);st.hrAt=Date.now();st.hrSrc=dev.name||'strap'});
-  live.hr.clear(); live.hr.add(dev); status('hr'); log('HR: '+(dev.name||'strap'));
+  await c.startNotifications(); c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;st.hr=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1);st.hrAt=Date.now();st.hrSrc=dev.name||'strap';if(!st.hrN++)log('HR data flowing: '+st.hr+' bpm')});
+  live.hr.clear(); live.hr.add(dev); status('hr'); log('HR: '+(dev.name||'strap')); st.hrN=0; setTimeout(()=>{ if(!st.hrN&&live.hr.has(dev))log('HR connected but sending no readings — sensor not reading (skin contact / light off) or busy with another app') },10000);
 }
 
 /* ---------- Zwift Click (v1/v2): plain RideOn handshake, buttons learned ---------- */
@@ -300,17 +302,17 @@ function learn(){
     toast('Click buttons learned'); msg.textContent='Learned: '+LEARN.filter(x=>cfg[x[0]]).map(x=>x[1].split(' (')[0].toLowerCase()).join(', ')+'.' })();
 }
 /* ---------- Click cursor: move between Start/Pause, Skip, Free ride, End ---------- */
-const NAV=['go','skip','frb','end']; let navI=0;
+const NAV=['go','skip','erg','frb','end']; let navI=0;
 function navMove(d){ navI=(navI+d+NAV.length)%NAV.length; NAV.forEach((id,k)=>$(id).classList.toggle('navf',k===navI)); toast('▶ '+$(NAV[navI]).textContent) }
 function navSelect(){ const b=$(NAV[navI]); b.click(); toast(b.textContent) }
 
 /* ---------- shifting ---------- */
 function grade(dir){ cfg.grade=Math.max(-5,Math.min(15,Math.round((cfg.grade+dir)*2)/2)); $('sGrade').value=cfg.grade; ls.set('cfg',cfg);
   const b=$(dir>0?'gup':'gdn'); b.classList.add('hit'); clearTimeout(b._t); b._t=setTimeout(()=>b.classList.remove('hit'),1000);
-  const s=stepAt(st.stepI); flash('Grade '+cfg.grade+' %'+((st.override||st.freeMode||(s&&s.free))?'':' — applies in free ride')); render() }
+  const s=stepAt(st.stepI); flash('Grade '+cfg.grade+' %'+(ergOn(s)?' — applies when ERG is off':'')); render() }
 function shift(dir){
   const b=$(dir>0?'up':'dn'); b.classList.add('hit'); $('gv').parentNode.classList.add('hit'); clearTimeout(b._t); b._t=setTimeout(()=>{b.classList.remove('hit');$('gv').parentNode.classList.remove('hit')},1000);
-  if(st.override||st.freeMode||(stepAt(st.stepI)||{}).free){ cfg.gear=Math.max(1,Math.min(24,cfg.gear+dir)); $('sGear').value=cfg.gear; ls.set('cfg',cfg); flash('Gear '+cfg.gear) }
+  if(!ergOn(stepAt(st.stepI))){ cfg.gear=Math.max(1,Math.min(24,cfg.gear+dir)); $('sGear').value=cfg.gear; ls.set('cfg',cfg); flash('Gear '+cfg.gear) }
   else { st.bias+=5*dir; flash('Target '+(st.bias>=0?'+':'')+st.bias+' W') }
   render();
 }
@@ -325,10 +327,10 @@ function tick(){
   if(st.running&&W){
     st.el+=dt; let s=stepAt(st.stepI);
     if(!st.override){ st.stepEl+=dt;
-      if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); beep(1175,250); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
+      if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); st.ergPref=null; beep(1175,250); if(s&&!s.free)toast(ergOn(s)?'ERG '+targetOut(s,0)+' W':'Your gears · aim '+targetOut(s,0)+' W'); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
       else if(s&&s.d-st.stepEl<=3.05&&s.d-st.stepEl>0)beep(660,80); }
     const tOut=st.override||st.freeMode||!s||s.free?null:targetOut(s,st.stepEl);
-    if(tOut!=null){ let k=toKickr(tOut); // low-cadence guard: ERG at <35 rpm makes the pedals lock up
+    if(tOut!=null&&ergOn(s)){ let k=toKickr(tOut); // low-cadence guard: ERG at <35 rpm makes the pedals lock up
       if(st.cad<35&&st.stepEl>3){ k=Math.min(k,Math.max(60,k*0.5)); if(!st.lowCad){st.lowCad=true;flash('Low cadence — eased off, spin back up')} } else st.lowCad=false;
       setErg(k) }
     else setSim(cfg.grade,cfg.gear);
@@ -338,14 +340,15 @@ function tick(){
   if(!st.running&&st.cp)setSim(0,12);
   render();
 }
+function ergOn(s){ if(st.override||st.freeMode||!s||s.free)return false; if(st.ergPref!=null)return st.ergPref; return s.erg!=null?!!s.erg:!!s.work }
 function render(){
-  const s=stepAt(st.stepI); const free=st.override||st.freeMode||!s||!!s.free;
+  const s=stepAt(st.stepI); const free=!ergOn(s); const wfree=st.override||st.freeMode||!s||!!s.free;
   const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0;
-  const tOut=free?null:targetOut(s,st.stepEl);
+  const tOut=wfree?null:targetOut(s,st.stepEl);
   $('pw').textContent=p3?Math.round(p3):'–'; $('pws').textContent=st.nP?('Avg: session '+Math.round(st.sumP/st.nP)+' W · this interval '+Math.round(st.iSum/st.iN)+' W'):'Kickr reads '+(st.kw||'–')+' W';
   const d=p3&&tOut?p3-tOut:0; $('pw').className='v '+(!p3||!tOut?'':Math.abs(d)<=tOut*0.04?'ok':d>0?'hi':'lo');
-  $('tg').textContent=tOut?tOut:'–';
-  if(Date.now()>flashUntil)$('tgs').textContent=free?('Free ride · gear '+cfg.gear+' · '+cfg.grade+' % grade'):(s.cad?('Cadence '+s.cad+' rpm'):'Any cadence')+(st.bias?' · adjust '+(st.bias>0?'+':'')+st.bias+' W':'');
+  $('tg').textContent=tOut?tOut:'–'; $('tgk').textContent=free&&tOut?'Aim':'Target'; $('erg').textContent=free?'ERG off':'ERG on'; $('erg').classList.toggle('ergon',!free); $('erg').disabled=wfree;
+  if(Date.now()>flashUntil)$('tgs').textContent=free?('Your gears · gear '+cfg.gear+' · '+cfg.grade+' %'+(s&&s.cad&&!wfree?' · '+s.cad+' rpm':'')):(s.cad?('Cadence '+s.cad+' rpm'):'Any cadence')+(st.bias?' · adjust '+(st.bias>0?'+':'')+st.bias+' W':'');
   $('cd').textContent=st.cad?Math.round(st.cad):'–';
   if(s&&s.cad&&st.cad){const [lo,hi]=s.cad.split('–').map(Number);$('cd').className='v '+(st.cad<lo-2?'lo':st.cad>(hi||lo)+2?'hi':'ok')}else $('cd').className='v';
   const hrOk=st.hr&&Date.now()-(st.hrAt||0)<8000; $('hr').textContent=hrOk?st.hr:'–'; $('hrs').textContent=hrOk?Math.round(st.hr/187*100)+' % max':(st.hr?'signal lost':'bpm');
@@ -445,6 +448,7 @@ $('skip').onclick=()=>{ const s=stepAt(st.stepI); if(!s)return; st.el+=s.d-st.st
 $('fin').onclick=finish;
 $('cfgcopy').onclick=()=>{ const c={}; ['gear','cda','grade',...LEARN.map(x=>x[0])].forEach(k=>{if(cfg[k]!=null)c[k]=cfg[k]}); const t=JSON.stringify(c);
   navigator.clipboard.writeText(t).then(()=>toast('Settings copied — paste them to Claude'),()=>{$('wjson').value=t;$('wjson').closest('details').open=true;toast('Settings are in the paste box')}) };
+$('erg').onclick=()=>{ const s=stepAt(st.stepI); if(!s||s.free||st.override||st.freeMode)return; st.ergPref=!ergOn(s); st.simKey=null; st.lastSent=null; toast(st.ergPref?'ERG on — '+targetOut(s,st.stepEl)+' W':'ERG off — your gears & cadence'); render() };
 $('end').onclick=()=>{ const b=$('end'); if(!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent='Tap again to end'; clearTimeout(b._t); b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='End ride'},3000); return }
   clearTimeout(b._t); b.classList.remove('arm'); b.textContent='End ride'; finish() };
 $('frb').onclick=()=>{ st.override=!st.override; st.lastSent=null; st.simKey=null; $('frb').textContent=st.override?'Back to workout':'Free ride now'; $('frb').classList.toggle('ovr',st.override); flash(st.override?'Free ride — workout paused at '+fmt(st.stepEl)+' into this interval':'Back to the workout'); render() }; $('ftmsfree').onclick=()=>{cpw([0x01]);st.lastSent=null;log('Trainer released')};

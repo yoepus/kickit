@@ -9,6 +9,7 @@ A one-person indoor training app for a **Wahoo KICKR CORE 2** with **Zwift Cog +
 - **ERG control** of the Kickr over Bluetooth (FTMS). The trainer holds each interval's target watts.
 - **Planned workouts load automatically** from `workouts.json` in this repo. On open, today's session (or the next one) is preselected.
 - **Zwift Click shifting.** In a workout, + / − move work-interval targets by ±5 W. In free ride they change between 24 virtual gears, where the app sets trainer resistance from gear, cadence, rider mass, CdA and grade.
+- **ERG only where it matters.** Work intervals run in ERG; warm-ups, recoveries and cool-downs default to your own gears, cadence and grade, with the planned watts shown as "Aim". **ERG on/off** flips the current step.
 - **Free ride at any time.** "Free ride now" pauses the workout clock mid-interval, and "Back to workout" resumes it. After the last interval the app stays in free ride until you press Finish.
 - **Heart rate** from any Bluetooth strap (Polar Verity Sense, Polar H10), or from the Kickr if it relays one.
 - **Remembers devices.** After the first pairing it reconnects the Kickr, Clicks and HR on load. The buttons turn green when paired.
@@ -49,6 +50,7 @@ All targets in `workouts.json` are **outdoor watts as read by the 4iiii crank me
 | `work` | `1` marks a work interval: + / − bias applies, and the step is summarised after the ride |
 | `cad` | Cadence target shown on screen (`"60–65"`, `"90"`) |
 | `free` | `1` makes it a free-ride step with gears and no ERG target |
+| `erg` | Override ERG for the step. Default: work steps ERG, others use your gears with the target shown as "Aim". The **ERG on/off** button flips it for the current step |
 | `label` | Text shown during the step |
 
 Workouts are maintained by Claude as part of the training plan and pushed here. The app picks up changes the next time it's opened.
