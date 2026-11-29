@@ -196,6 +196,8 @@ function watchDrop(dev,role,again){ dev.addEventListener('gattserverdisconnected
 async function retry(dev,fn){ for(let i=0;i<6;i++){ await new Promise(r=>setTimeout(r,1500*(i+1))); try{ await fn(dev); return }catch(e){} } log((dev.name||'device')+' did not come back — tap its button') }
 
 async function pick(role){
+  if(!navigator.bluetooth){toast('No Bluetooth in this browser');return}
+  log('Opening device list for '+LBL[role][2]+'…');
   const opt={trainer:{filters:[{services:[FTMS]}],optionalServices:[FTMS]},
     click:{filters:[{namePrefix:'Zwift'},{services:[0xfc82]}],optionalServices:[ZS,0xfc82]},
     hr:{filters:[{services:[HRS]}]}}[role];
@@ -429,7 +431,7 @@ function showHist(){
 }
 /* ---------- UI ---------- */
 function chip(id,on){$(id).classList.toggle('on',on)}
-function btFail(e){ log((e.name||'Error')+': '+e.message); if(e.name==='NotFoundError')return;
+function btFail(e){ log((e.name||'Error')+': '+e.message); if(!/cancel/i.test(e.message||''))toast((e.message||e.name||'Bluetooth error').slice(0,80)); if(e.name==='NotFoundError')return;
   if(e.name==='SecurityError'||e.name==='NotAllowedError'&&/policy|permission/i.test(e.message)) btWarn('This view blocks Bluetooth. Open https://yoepus.github.io/kickit/ in Chrome.') }
 function btWarn(t){$('btwarn').hidden=false;$('btwarn').textContent=t}
 if(!navigator.bluetooth)btWarn('Bluetooth isn’t available in this browser. Use Chrome on Android or Windows (not iPhone, not the Claude app’s built-in view).');
