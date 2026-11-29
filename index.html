@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kickr Workout Controller</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, glanceable, like a bike computer head unit
+   IDEA: an Edge-style data page — huge target vs actual, everything else secondary
+   PICTURE: the workout profile strip, filling as you ride
+   COLOUR and TYPE: near-black ground, lime for on-target, amber for off, Barlow Condensed numerals
+   LAYOUT: one column on phone; numbers top, profile, controls at thumb height */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f2,#0d0f0e);--panel:light-dark(#ffffff,#171a19);--ink:light-dark(#121514,#eef2ee);--mute:light-dark(#5d6661,#8b968f);--line:light-dark(#d9ddd8,#2a302d);--ok:light-dark(#3f8f00,#b6f23a);--hi:#ff7a3d;--lo:#3da5ff;--rest:light-dark(#9aa39d,#3b433f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1000px;margin:0 auto;padding:14px max(3vw,12px) 40px}
+h1{font:700 22px/1.1 'Barlow Condensed',sans-serif;margin:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute);background:var(--panel)}
+.chip.on{color:var(--bg);background:var(--ok);border-color:var(--ok)}
+button,select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 14px}
+button{cursor:pointer;font-weight:600}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+button.pri{background:var(--ok);color:#0d0f0e;border-color:var(--ok)}
+button:disabled{opacity:.45;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.m{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.m .k{font-size:13px;color:var(--mute)}
+.m .v{font:700 clamp(34px,7vw,56px)/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.m .s{font-size:13px;color:var(--mute);white-space:nowrap}
+.m.big{grid-column:span 2}.m.big .v{font-size:clamp(56px,13vw,104px)}
+.v.ok{color:var(--ok)}.v.hi{color:var(--hi)}.v.lo{color:var(--lo)}
+.step{margin-top:10px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.step b{font:700 24px/1.1 'Barlow Condensed',sans-serif}
+.step .nx{color:var(--mute);font-size:14px}
+.fig{position:relative;height:120px;margin-top:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.ctl{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+.ctl .shift{font:700 40px/1 'Barlow Condensed',sans-serif;min-height:80px;transition:background .15s,color .15s}
+.ctl .shift.hit{background:var(--ok);color:#0d0f0e;border-color:var(--ok)}
+.gear{background:var(--panel);border:1px solid var(--line);border-radius:10px;text-align:center;padding:6px;transition:background .15s}
+.gear.hit{background:light-dark(#e8f7d4,#24331a)}
+.gear .k{font-size:12px;color:var(--mute)}.gear .gv{font:700 40px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+button.paired{background:var(--ok);color:#0d0f0e;border-color:var(--ok)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+.warn{background:light-dark(#fff1e8,#2a1a10);border:1px solid var(--hi);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px}
+details{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+label{display:block;font-size:14px;color:var(--mute);margin-top:8px}
+textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px}
+.hist{display:grid;gap:6px;margin-top:8px}.hrow{display:grid;grid-template-columns:7em minmax(0,1fr) auto;gap:10px;align-items:baseline;font-size:15px;border-top:1px solid var(--line);padding-top:6px}.hrow .d{color:var(--mute);white-space:nowrap}.hrow .n{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--mute)}
+button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
+.log{font:12px/1.4 ui-monospace,monospace;color:var(--mute);max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ctl{grid-template-columns:repeat(3,minmax(0,1fr))}.ctl #go,.ctl #skip{grid-column:span 1}.ctl #go{grid-column:1/3}.set{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1 id="wname">Kickr Workout Controller</h1>
+    <div class="chips"><span class="chip" id="cT">Kickr</span><span class="chip" id="cC">Click</span><span class="chip" id="cH">HR</span><span class="chip" id="cD">Plan sync</span></div>
+  </div>
+  <div id="btwarn" class="warn" hidden></div>
+
+  <div class="grid">
+    <div class="m big"><div class="k">Power (3 s) · outdoor-equivalent</div><div class="v" id="pw">–</div><div class="s" id="pws">Kickr reads – W</div></div>
+    <div class="m big"><div class="k">Target</div><div class="v" id="tg">–</div><div class="s" id="tgs">–</div></div>
+    <div class="m"><div class="k">Interval left</div><div class="v" id="il">–</div><div class="s" id="ils">–</div></div>
+    <div class="m"><div class="k">Cadence</div><div class="v" id="cd">–</div><div class="s" id="cds">rpm</div></div>
+    <div class="m"><div class="k">Heart rate</div><div class="v" id="hr">–</div><div class="s" id="hrs">bpm</div></div>
+    <div class="m"><div class="k">Elapsed</div><div class="v" id="el">0:00</div><div class="s" id="els">of –</div></div>
+  </div>
+
+  <div class="step"><b id="slabel">Pick a workout below, connect, press Start</b><span class="nx" id="snext"></span></div>
+  <div class="fig"><svg id="prof" aria-label="Workout profile"></svg></div>
+
+  <div class="ctl">
+    <button class="shift" id="dn" aria-label="Easier">−</button>
+    <div class="gear"><div class="k" id="gk">Gear</div><div class="gv" id="gv">12</div><div class="k" id="gs">of 24</div></div>
+    <button class="shift" id="up" aria-label="Harder">+</button>
+    <button class="pri" id="go">Start</button>
+    <button id="skip">Skip interval</button>
+  </div>
+  <p class="note" id="shiftnote">Click buttons, these buttons or the ↑/↓ keys: in a workout they move the work-interval target ±5 W; in free ride they change gear.</p>
+
+  <div class="row">
+    <button id="bT">Connect Kickr</button>
+    <button id="bC">Connect Click</button>
+    <button id="bH">Connect HR</button>
+    <select id="wsel" aria-label="Workout"></select>
+    <button id="frb">Free ride now</button>
+    <button id="fin">Finish &amp; save</button>
+  </div>
+
+  <details open>
+    <summary>Last 5 sessions</summary>
+    <div id="hist" class="hist"></div>
+  </details>
+
+  <details id="dset">
+    <summary>Settings</summary>
+    <div class="set">
+      <div><label for="sOff">Kickr reads below 4iiii by (%)</label><input id="sOff" type="number" step="0.1"></div>
+      <div><label for="sFtp">FTP (outdoor W)</label><input id="sFtp" type="number"></div>
+      <div><label for="sMass">Rider + bike (kg)</label><input id="sMass" type="number"></div>
+      <div><label for="sCda">CdA (free ride)</label><input id="sCda" type="number" step="0.01"></div>
+      <div><label for="sGrade">Free-ride grade (%)</label><input id="sGrade" type="number" step="0.5"></div>
+      <div><label for="sGear">Gear (1–24)</label><input id="sGear" type="number" min="1" max="24"></div>
+    </div>
+    <p class="note">Targets in workouts are outdoor (4iiii) watts, as in the plan; the app sends them to the Kickr lowered by this %. Measured 29 Nov: 5.4 %.</p>
+    <div class="row"><button id="learn">Teach Click buttons</button><button id="ftmsfree">Release trainer (stop ERG)</button></div>
+    <p class="note" id="learnmsg"></p>
+  </details>
+
+  <details>
+    <summary>Paste a workout (JSON)</summary>
+    <textarea id="wjson" spellcheck="false"></textarea>
+    <div class="row"><button id="wload">Load pasted workout</button><button id="wcopy">Copy current as JSON</button></div>
+  </details>
+
+  <details>
+    <summary>Connection log</summary>
+    <div class="log" id="log"></div>
+  </details>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const FTMS=0x1826, IBD=0x2ad2, FCP=0x2ad9, HRS=0x180d, HRM=0x2a37;
+const ZS='00000001-19ca-4651-86e5-fa29dcdd09d1', ZA='00000002-19ca-4651-86e5-fa29dcdd09d1', ZRX='00000003-19ca-4651-86e5-fa29dcdd09d1', ZTX='00000004-19ca-4651-86e5-fa29dcdd09d1';
+const ls={get(k,d){try{const v=localStorage.getItem('kwc.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kwc.'+k,JSON.stringify(v))}catch(e){}}};
+const cfg=Object.assign({offset:5.4,ftp:233,mass:94,cda:0.32,grade:0,gear:12,clickUp:null,clickDn:null},ls.get('cfg',{}));
+const log=m=>{const l=$('log');l.textContent=(new Date().toTimeString().slice(0,8)+' '+m+'\n'+l.textContent).slice(0,6000)};
+const fmt=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+
+/* ---------- built-in workouts (targets = outdoor 4iiii watts) ---------- */
+const BUILTIN=[
+ {id:'test5',name:'Quick test — 5 min',steps:[{d:60,w:[100,130],label:'Spin up'},{d:60,w:180,work:1,label:'ERG check — holds 180 W?'},{d:60,w:200,cad:'60–65',work:1,label:'Low cadence 200 W — try + / −'},{d:60,free:1,label:'Free ride — try the gears'},{d:60,w:[120,100],label:'Cool-down'}]},
+ {id:'lc3x12',name:'Low-cadence 3×12 @ 195 W',steps:[
+  {d:480,w:[110,140],label:'Warm-up'},{d:30,w:140,cad:'90',label:'Opener'},{d:60,w:120,label:'Easy'},{d:30,w:140,cad:'90',label:'Opener'},{d:120,w:128,label:'Easy'},
+  {d:720,w:195,cad:'60–65',work:1,label:'Rep 1 of 3'},{d:240,w:120,label:'Recover'},
+  {d:720,w:195,cad:'60–65',work:1,label:'Rep 2 of 3'},{d:240,w:120,label:'Recover'},
+  {d:720,w:195,cad:'60–65',work:1,label:'Rep 3 of 3'},{d:360,w:[128,95],label:'Cool-down'}]},
+ {id:'end60',name:'Endurance 60 min',steps:[{d:600,w:[110,150],label:'Warm-up'},{d:2700,w:160,cad:'85–95',work:1,label:'Endurance'},{d:300,w:[140,100],label:'Cool-down'}]},
+ {id:'free',name:'Free ride (gears)',steps:[{d:7200,free:1,label:'Free ride'}]}
+];
+let workouts=BUILTIN.slice(), W=null;
+
+/* ---------- state ---------- */
+const st={trainer:null,cp:null,running:false,el:0,stepI:0,stepEl:0,bias:0,pw:[],kw:0,cad:0,spd:0,hr:0,lastSent:null,rec:[],freeMode:false,startedAt:null,lastTick:0};
+
+function stepAt(i){return W&&W.steps[i]}
+function targetOut(s,t){ if(!s||s.free)return null; let w=Array.isArray(s.w)?s.w[0]+(s.w[1]-s.w[0])*Math.min(1,t/s.d):s.w; if(s.work)w+=st.bias; return Math.round(w)}
+const toKickr=w=>Math.round(w*(1-cfg.offset/100));
+const toOut=k=>k/(1-cfg.offset/100);
+const total=()=>W?W.steps.reduce((a,s)=>a+s.d,0):0;
+
+/* ---------- virtual gears for free ride (ERG follows physics) ---------- */
+const GEARS=Array.from({length:24},(_,i)=>2.2*Math.pow(10.2/2.2,i/23)); // metres per crank rev
+function freePower(){ const c=st.cad; if(c<20)return 0; const v=c/60*GEARS[cfg.gear-1]; const g=9.81, m=cfg.mass, crr=0.004, rho=1.2;
+  const F=m*g*(crr+cfg.grade/100)+0.5*rho*cfg.cda*v*v; return Math.max(0,Math.min(600,F*v)) }
+
+/* ---------- device memory ---------- */
+const roles=ls.get('roles',{}); // deviceId -> 'trainer'|'click'|'hr'
+const remember=(dev,role)=>{roles[dev.id]=role;ls.set('roles',roles);const n=ls.get('names',{});n[role]=n[role]||[];if(!n[role].includes(dev.name))n[role].push(dev.name);ls.set('names',n)};
+const live={trainer:new Set(),click:new Set(),hr:new Set()};
+const LBL={trainer:['bT','cT','Kickr'],click:['bC','cC','Click'],hr:['bH','cH','HR']};
+function status(role){ const [b,c,name]=LBL[role]; const devs=[...live[role]]; const on=devs.length>0;
+  $(b).classList.toggle('paired',on); $(c).classList.toggle('on',on);
+  $(b).textContent=on?('✓ '+name+(role==='click'&&devs.length>1?' ×'+devs.length:'')+' · '+(devs.map(d=>d.name).join(', ')||'')).slice(0,40):'Connect '+name }
+function watchDrop(dev,role,again){ dev.addEventListener('gattserverdisconnected',()=>{ live[role].delete(dev); status(role); log(LBL[role][2]+' disconnected — trying to reconnect'); retry(dev,again) }) }
+async function retry(dev,fn){ for(let i=0;i<6;i++){ await new Promise(r=>setTimeout(r,1500*(i+1))); try{ await fn(dev); return }catch(e){} } log((dev.name||'device')+' did not come back — tap its button') }
+
+async function pick(role){
+  const opt={trainer:{filters:[{services:[FTMS]}],optionalServices:[FTMS]},
+    click:{filters:[{namePrefix:'Zwift'},{services:[0xfc82]}],optionalServices:[ZS,0xfc82]},
+    hr:{filters:[{services:[HRS]}]}}[role];
+  try{ const dev=await navigator.bluetooth.requestDevice(opt); await SETUP[role](dev); remember(dev,role); watchDrop(dev,role,SETUP[role]) }catch(e){btFail(e)}
+}
+async function autoConnect(){
+  if(!navigator.bluetooth||!navigator.bluetooth.getDevices){ return }
+  let devs=[]; try{devs=await navigator.bluetooth.getDevices()}catch(e){return}
+  for(const dev of devs){ const role=roles[dev.id]; if(!role)continue;
+    const go=async()=>{ try{ await SETUP[role](dev); watchDrop(dev,role,SETUP[role]); return true }catch(e){ return false } };
+    log('Looking for '+(dev.name||role)+'…');
+    if(await go())continue;
+    if(dev.watchAdvertisements){ const once=async()=>{ dev.removeEventListener('advertisementreceived',once); try{dev.unwatchAdvertisements&&dev.unwatchAdvertisements()}catch(e){} if(!(await go()))log((dev.name||role)+': tap its button to connect') };
+      dev.addEventListener('advertisementreceived',once); try{await dev.watchAdvertisements()}catch(e){log((dev.name||role)+': tap its button to connect')} }
+  }
+}
+
+/* ---------- FTMS ---------- */
+async function setupTrainer(dev){
+  const gatt=await dev.gatt.connect(); const svc=await gatt.getPrimaryService(FTMS);
+  const ibd=await svc.getCharacteristic(IBD); await ibd.startNotifications(); ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value));
+  const cp=await svc.getCharacteristic(FCP); await cp.startNotifications(); cp.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; if(v.getUint8(0)===0x80&&v.getUint8(2)!==1)log('Kickr refused op 0x'+v.getUint8(1).toString(16)+' result '+v.getUint8(2))});
+  st.trainer=dev; st.cp=cp; st.lastSent=null;
+  await cpw([0x00]); await cpw([0x07]);
+  live.trainer.clear(); live.trainer.add(dev); status('trainer'); log('Kickr connected: '+(dev.name||'trainer'));
+}
+let cpBusy=Promise.resolve();
+function cpw(bytes){ if(!st.cp)return Promise.resolve(); cpBusy=cpBusy.then(()=>st.cp.writeValueWithResponse(new Uint8Array(bytes))).catch(e=>log('write failed: '+e.message)); return cpBusy }
+function setErg(kw){ kw=Math.max(0,Math.min(1500,Math.round(kw))); if(st.lastSent!==null&&Math.abs(kw-st.lastSent)<2)return; st.lastSent=kw; cpw([0x05,kw&255,(kw>>8)&255]) }
+function parseIBD(dv){
+  const f=dv.getUint16(0,true); let o=2;
+  if(!(f&1)){st.spd=dv.getUint16(o,true)/100;o+=2}
+  if(f&2)o+=2;
+  if(f&4){st.cad=dv.getUint16(o,true)/2;o+=2}
+  if(f&8)o+=2; if(f&16)o+=3; if(f&32)o+=2;
+  if(f&64){st.kw=dv.getInt16(o,true);o+=2}
+  if(f&128)o+=2; if(f&256)o+=5;
+  if(f&512&&!live.hr.size){const h=dv.getUint8(o); if(h>0){st.hr=h; st.hrSrc='via Kickr'}}
+}
+
+/* ---------- Heart rate ---------- */
+async function setupHR(dev){
+  const g=await dev.gatt.connect(); const c=await (await g.getPrimaryService(HRS)).getCharacteristic(HRM);
+  await c.startNotifications(); c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;st.hr=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1);st.hrSrc=dev.name||'strap'});
+  live.hr.clear(); live.hr.add(dev); status('hr'); log('HR: '+(dev.name||'strap'));
+}
+
+/* ---------- Zwift Click (v1/v2): plain RideOn handshake, buttons learned ---------- */
+let learning=null; const clickLast=new Map();
+async function setupClick(dev){
+  const g=await dev.gatt.connect(); let svc; try{svc=await g.getPrimaryService(ZS)}catch(e){svc=await g.getPrimaryService(0xfc82)}
+  const a=await svc.getCharacteristic(ZA); await a.startNotifications(); a.addEventListener('characteristicvaluechanged',e=>onClick(dev,e.target.value));
+  try{const tx=await svc.getCharacteristic(ZTX); await tx.startNotifications(); tx.addEventListener('characteristicvaluechanged',e=>log('Click says: '+hex(e.target.value)))}catch(e){}
+  const rx=await svc.getCharacteristic(ZRX); const hi=new TextEncoder().encode('RideOn'); try{await rx.writeValueWithResponse(hi)}catch(e){await rx.writeValueWithoutResponse(hi)}
+  live.click.add(dev); status('click'); log('Click connected: '+(dev.name||'')+' — tap Connect Click again for the second unit');
+  if(!cfg.clickUp){$('dset').open=true; $('learnmsg').textContent='Press "Teach Click buttons" once so the app learns which button is which.'}
+}
+const SETUP={trainer:setupTrainer,click:setupClick,hr:setupHR};
+const hex=dv=>[...new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength)].map(b=>b.toString(16).padStart(2,'0')).join('');
+function onClick(dev,dv){
+  const h=hex(dv); const key=dev.id; const prev=clickLast.get(key); clickLast.set(key,h);
+  if(h===prev)return; const type=h.slice(0,2); if(type==='19'||type==='15')return; // battery / idle keep-alive
+  if(learning){ if(learning.idle.has(h))return; learning.got(dev.id+'|'+h); return }
+  const is=k=>k&&(k===dev.id+'|'+h||k.split('|')[1]===h);
+  if(is(cfg.clickUp))shift(1);
+  else if(is(cfg.clickDn))shift(-1);
+  else if(!cfg.clickUp&&type==='37'){ // Click v1 fallback: protobuf field1 plus, field2 minus, 0 = pressed
+    const b=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength); if(b[1]===0x08&&b[2]===0)shift(1); else if(b[3]===0x10&&b[4]===0)shift(-1) }
+}
+function learn(){
+  const msg=$('learnmsg'); if(!live.click.size){msg.textContent='Connect the Click first.';return}
+  const ask=(txt)=>new Promise(res=>{msg.textContent=txt;learning={idle:new Set(clickLast.values()),got:v=>{learning=null;res(v)}}});
+  (async()=>{ const u=await ask('Press and release the button you want for HARDER (+)…'); await new Promise(r=>setTimeout(r,700));
+    const d=await ask('Now press and release the button for EASIER (−)…');
+    if(u===d){msg.textContent='Both presses looked the same — try again, one button each.';return}
+    cfg.clickUp=u;cfg.clickDn=d;ls.set('cfg',cfg);msg.textContent='Learned. Click + and − are set.' })();
+}
+
+/* ---------- shifting ---------- */
+function shift(dir){
+  const b=$(dir>0?'up':'dn'); b.classList.add('hit'); $('gv').parentNode.classList.add('hit'); clearTimeout(b._t); b._t=setTimeout(()=>{b.classList.remove('hit');$('gv').parentNode.classList.remove('hit')},1000);
+  if(st.override||st.freeMode||(stepAt(st.stepI)||{}).free){ cfg.gear=Math.max(1,Math.min(24,cfg.gear+dir)); $('sGear').value=cfg.gear; ls.set('cfg',cfg); flash('Gear '+cfg.gear) }
+  else { st.bias+=5*dir; flash((st.bias>=0?'+':'')+st.bias+' W on work intervals') }
+  render();
+}
+let flashUntil=0; function flash(t){ $('tgs').textContent=t; flashUntil=Date.now()+1800 }
+
+/* ---------- engine ---------- */
+let ac; function beep(f=880,ms=120){ try{ ac=ac||new AudioContext(); const o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=f; g.gain.value=.08; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+ms/1000) }catch(e){} }
+function tick(){
+  const now=performance.now(); const dt=st.lastTick?Math.min(3,(now-st.lastTick)/1000):1; st.lastTick=now;
+  const outW=st.kw>0?toOut(st.kw):0; st.pw.push(outW); if(st.pw.length>3)st.pw.shift();
+  if(st.running&&W){
+    st.el+=dt; let s=stepAt(st.stepI);
+    if(!st.override){ st.stepEl+=dt;
+      if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); beep(1175,250); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
+      else if(s&&s.d-st.stepEl<=3.05&&s.d-st.stepEl>0)beep(660,80); }
+    const tOut=st.override||st.freeMode||!s||s.free?null:targetOut(s,st.stepEl);
+    if(tOut!=null)setErg(toKickr(tOut)); else { st.ft=(st.ft||0)*0.6+freePower()*0.4; setErg(toKickr(st.ft)) }
+    st.rec.push([Math.round(st.el),tOut,Math.round(outW),st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI]);
+  }
+  render();
+}
+function render(){
+  const s=stepAt(st.stepI); const free=st.override||st.freeMode||!s||!!s.free;
+  const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0;
+  const tOut=free?Math.round(freePower()):targetOut(s,st.stepEl);
+  $('pw').textContent=p3?Math.round(p3):'–'; $('pws').textContent='Kickr reads '+(st.kw||'–')+' W';
+  const d=p3&&tOut?p3-tOut:0; $('pw').className='v '+(!p3||!tOut?'':Math.abs(d)<=tOut*0.04?'ok':d>0?'hi':'lo');
+  $('tg').textContent=tOut?tOut:'–';
+  if(Date.now()>flashUntil)$('tgs').textContent=free?('Free ride · gear '+cfg.gear+' · '+cfg.grade+' % grade'):(s.cad?('Cadence '+s.cad+' rpm'):'Any cadence')+(s.work&&st.bias?' · bias '+(st.bias>0?'+':'')+st.bias+' W':'');
+  $('cd').textContent=st.cad?Math.round(st.cad):'–';
+  if(s&&s.cad&&st.cad){const [lo,hi]=s.cad.split('–').map(Number);$('cd').className='v '+(st.cad<lo-2?'lo':st.cad>(hi||lo)+2?'hi':'ok')}else $('cd').className='v';
+  $('hr').textContent=st.hr||'–'; $('hrs').textContent=st.hr?Math.round(st.hr/187*100)+' % of max · '+(st.hrSrc||''):'bpm';
+  if(free){$('gk').textContent='Gear';$('gv').textContent=cfg.gear;$('gs').textContent='of 24 · '+GEARS[cfg.gear-1].toFixed(1)+' m/rev'}
+  else{$('gk').textContent='Interval bias';$('gv').textContent=(st.bias>0?'+':'')+st.bias+' W';$('gs').textContent='gear '+cfg.gear+' for free ride'}
+  $('el').textContent=fmt(st.el); $('els').textContent='of '+fmt(total());
+  $('il').textContent=s&&!st.freeMode?fmt(s.d-st.stepEl):'–'; $('ils').textContent=s&&!st.freeMode?('step '+(st.stepI+1)+' of '+W.steps.length):'';
+  $('slabel').textContent=W?(st.freeMode?'Done — free ride':s?s.label:''):'Pick a workout';
+  const n=stepAt(st.stepI+1); $('snext').textContent=n&&!st.freeMode?'Next: '+n.label+(n.free?'':' · '+(Array.isArray(n.w)?n.w.join('→'):n.w+(n.work?st.bias:0))+' W')+' · '+fmt(n.d):'';
+  $('go').textContent=st.running?'Pause':(st.el?'Resume':'Start');
+  drawProfile();
+}
+function drawProfile(){
+  const svg=$('prof'); const Wd=svg.clientWidth||600,H=svg.clientHeight||120; if(!W){svg.innerHTML='';return}
+  const T=total(); const max=Math.max(cfg.ftp*1.1,...W.steps.map(s=>s.free?0:Math.max(...[].concat(s.w))+(s.work?st.bias:0)));
+  let x=0,out='';
+  for(const s of W.steps){ const w=s.d/T*Wd; const a=s.free?cfg.ftp*.5:[].concat(s.w)[0]+(s.work?st.bias:0), b=s.free?a:[].concat(s.w).slice(-1)[0]+(s.work?st.bias:0);
+    const ya=H-a/max*(H-8), yb=H-b/max*(H-8); const col=s.free?'var(--rest)':s.work?(a>=cfg.ftp*.88?'var(--hi)':'var(--ok)'):'var(--rest)';
+    out+=`<polygon points="${x},${H} ${x},${ya} ${x+w},${yb} ${x+w},${H}" fill="${col}" opacity=".85"/>`; x+=w }
+  const ftpY=H-cfg.ftp/max*(H-8); out+=`<line x1="0" x2="${Wd}" y1="${ftpY}" y2="${ftpY}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
+  const px=Math.min(1,st.el/T)*Wd; out+=`<rect x="0" y="0" width="${px}" height="${H}" fill="var(--bg)" opacity=".45"/><line x1="${px}" x2="${px}" y1="0" y2="${H}" stroke="var(--ink)" stroke-width="2"/>`;
+  svg.innerHTML=out;
+}
+const ro=new ResizeObserver(drawProfile); ro.observe($('prof'));
+
+/* ---------- workouts list / plan sync ---------- */
+function fillSelect(){
+  const sel=$('wsel'); const today=new Date().toISOString().slice(0,10);
+  sel.innerHTML=''; workouts.forEach((w,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(w.date?w.date+' · ':'')+w.name;sel.appendChild(o)});
+  let pick=workouts.findIndex(w=>w.date===today); if(pick<0)pick=workouts.findIndex(w=>w.date&&w.date>today); if(pick<0)pick=0;
+  if(!st.el){sel.value=pick;choose(pick)}
+}
+function choose(i){ if(st.running)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null; $('wname').textContent=W.name; render() }
+function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new Error('needs steps'); w.steps.forEach(s=>{if(!(s.d>0))throw new Error('every step needs d (seconds)'); if(!s.free&&s.w==null)throw new Error('steps need w (watts) or free:1')}); w.name=String(w.name||'Pasted workout'); return w }
+
+/* ---------- planned workouts from the site's workouts.json (GitHub Pages) ---------- */
+(async()=>{ if(!/^https?:/.test(location.protocol))return;
+  try{ const r=await fetch('workouts.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json(); const list=[]; (Array.isArray(j)?j:j.workouts||[]).forEach((w,i)=>{try{w=validate(w);w.id=w.id||('w'+i);list.push(w)}catch(e){log('skipped workout: '+e.message)}});
+    list.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+    if(j.config){['offset','ftp','mass'].forEach(k=>{if(typeof j.config[k]==='number')cfg[k]=j.config[k]});loadSettings()}
+    workouts=list.concat(BUILTIN); chip('cD',true); fillSelect(); showHist(); log('Plan: '+list.length+' planned workouts loaded');
+  }catch(e){log('No plan file ('+e.message+') — built-in workouts only')}
+})();
+let db=null;
+(async()=>{
+  try{ if(!window.claude||!window.claude.use)return; db=await window.claude.use('db'); if(!db)return;
+    const t=setTimeout(()=>log('Plan sync timed out — using built-in workouts'),10000);
+    db.collection('workouts').onSnapshot(snap=>{ clearTimeout(t); const list=[];
+      snap.docs.forEach(d=>{try{const w=validate(Object.assign({},d.data()));w.id=d.id;list.push(w)}catch(e){log('skipped workout '+d.id+': '+e.message)}});
+      list.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+      workouts=list.concat(BUILTIN); chip('cD',true); fillSelect(); showHist(); log('Plan sync: '+list.length+' planned workouts') },e=>{clearTimeout(t);log('Plan sync error: '+e.message)});
+    db.doc('config/main').get().then(d=>{const c=d&&d.data&&d.data(); if(c){ ['offset','ftp','mass'].forEach(k=>{if(typeof c[k]==='number')cfg[k]=c[k]}); loadSettings(); render() }}).catch(()=>{});
+  }catch(e){log('Plan sync unavailable')}
+})();
+
+async function finish(){
+  if(!st.rec.length){flash('Nothing recorded yet');return}
+  st.running=false; setErg(0); const r=st.rec;
+  const summ=[]; if(W)W.steps.forEach((s,i)=>{const rows=r.filter(x=>x[8]===i&&x[2]>0); if(s.work&&rows.length){const avg=k=>Math.round(rows.reduce((a,x)=>a+(x[k]||0),0)/rows.length); summ.push({step:i+1,label:s.label,target:targetOut(s,0),avgOut:avg(2),avgKickr:avg(3),cad:avg(4),hrEnd:rows[rows.length-1][5]})}});
+  const doc={workout:W?W.name:'', workoutId:W?W.id:'', startedAt:st.startedAt, seconds:Math.round(st.el), bias:st.bias, offsetPct:cfg.offset, work:summ, freeSeconds:r.filter(x=>x[8]===-1).length, samples:r.filter((_,i)=>i%5===0)};
+  const wa=summ.length?Math.round(summ.reduce((a,x)=>a+x.avgOut,0)/summ.length):null;
+  const h=ls.get('hist',[]); h.unshift({at:st.startedAt||Date.now(),name:doc.workout,sec:doc.seconds,work:summ.length,avg:wa,id:doc.workoutId}); ls.set('hist',h.slice(0,5)); showHist();
+  if(db){ try{ await db.collection('sessions').doc(new Date(st.startedAt||Date.now()).toISOString().slice(0,16).replace(/[:T]/g,'-')).set(doc); flash('Saved — Claude can read this session'); log('Session saved') }catch(e){log('Save failed: '+e.message);flash('Save failed — see log')} }
+  else { $('wjson').value=JSON.stringify(doc); $('wjson').closest('details').open=true; flash('No plan sync here — session JSON is in the paste box') }
+  render();
+}
+
+function showHist(){
+  const box=$('hist'); const rows=ls.get('hist',[]); box.textContent='';
+  if(!rows.length){box.textContent='No sessions yet. Press "Finish & save" at the end of a ride.';return}
+  rows.forEach(r=>{ const d=document.createElement('div'); d.className='hrow';
+    const a=document.createElement('span'); a.className='d'; a.textContent=new Date(r.at).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+    const b=document.createElement('span'); b.textContent=r.name||'Ride';
+    const c=document.createElement('span'); c.className='n'; c.textContent=fmt(r.sec)+(r.avg?' · '+r.work+' reps @ '+r.avg+' W':'');
+    d.append(a,b,c); box.appendChild(d) });
+  const done=new Set(rows.map(r=>r.id).filter(Boolean)); [...$('wsel').options].forEach(o=>{const w=workouts[+o.value]; if(w&&w.id&&done.has(w.id)&&!o.textContent.startsWith('✓ '))o.textContent='✓ '+o.textContent});
+}
+/* ---------- UI ---------- */
+function chip(id,on){$(id).classList.toggle('on',on)}
+function btFail(e){ log((e.name||'Error')+': '+e.message); if(e.name==='NotFoundError')return;
+  if(e.name==='SecurityError'||e.name==='NotAllowedError'&&/policy|permission/i.test(e.message)) btWarn('This view blocks Bluetooth. Open https://yoepus.github.io/kickit/ in Chrome.') }
+function btWarn(t){$('btwarn').hidden=false;$('btwarn').textContent=t}
+if(!navigator.bluetooth)btWarn('Bluetooth isn’t available in this browser. Use Chrome on Android or Windows (not iPhone, not the Claude app’s built-in view).');
+function loadSettings(){ $('sOff').value=cfg.offset;$('sFtp').value=cfg.ftp;$('sMass').value=cfg.mass;$('sCda').value=cfg.cda;$('sGrade').value=cfg.grade;$('sGear').value=cfg.gear }
+loadSettings();
+[['sOff','offset'],['sFtp','ftp'],['sMass','mass'],['sCda','cda'],['sGrade','grade'],['sGear','gear']].forEach(([id,k])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){cfg[k]=k==='gear'?Math.max(1,Math.min(24,Math.round(v))):v;ls.set('cfg',cfg);st.lastSent=null;render()}}));
+$('bT').onclick=()=>pick('trainer'); $('bH').onclick=()=>pick('hr'); $('bC').onclick=()=>pick('click'); $('learn').onclick=learn;
+$('up').onclick=()=>shift(1); $('dn').onclick=()=>shift(-1);
+$('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running)setErg(toKickr(100)); try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
+$('skip').onclick=()=>{ const s=stepAt(st.stepI); if(!s)return; st.el+=s.d-st.stepEl; st.stepEl=s.d; tick() };
+$('fin').onclick=finish;
+$('frb').onclick=()=>{ st.override=!st.override; st.ft=0; st.lastSent=null; $('frb').textContent=st.override?'Back to workout':'Free ride now'; $('frb').classList.toggle('ovr',st.override); flash(st.override?'Free ride — workout paused at '+fmt(st.stepEl)+' into this interval':'Back to the workout'); render() }; $('ftmsfree').onclick=()=>{cpw([0x01]);st.lastSent=null;log('Trainer released')};
+$('wsel').onchange=e=>choose(+e.target.value);
+$('wload').onclick=()=>{ try{ const w=validate(JSON.parse($('wjson').value)); workouts.unshift(w); fillSelect(); $('wsel').value=0; choose(0); log('Loaded '+w.name) }catch(e){ log('Paste error: '+e.message); flash('That JSON didn’t load — see log') } };
+$('wcopy').onclick=()=>{ if(W)navigator.clipboard.writeText(JSON.stringify(W)).then(()=>flash('Copied'),()=>{$('wjson').value=JSON.stringify(W)}) };
+document.addEventListener('keydown',e=>{ if(e.target.matches('input,textarea,select'))return;
+  if(['ArrowUp','+','=','AudioVolumeUp','MediaTrackNext'].includes(e.key)){e.preventDefault();shift(1)}
+  else if(['ArrowDown','-','AudioVolumeDown','MediaTrackPrevious'].includes(e.key)){e.preventDefault();shift(-1)}
+  else if(e.key===' '){e.preventDefault();$('go').click()} });
+fillSelect(); showHist(); setInterval(tick,1000); autoConnect();
+}
+</script>
+</body>
+</html>

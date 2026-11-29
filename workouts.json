@@ -1,0 +1,12 @@
+{
+  "config": {"offset": 5.4, "ftp": 233, "mass": 94},
+  "workouts": [
+    {"id": "test5-2026-11-29", "date": "2026-11-29", "name": "Quick test — 5 min", "steps": [
+      {"d": 60, "w": [100, 130], "label": "Spin up"},
+      {"d": 60, "w": 180, "work": 1, "label": "ERG check — holds 180 W?"},
+      {"d": 60, "w": 200, "cad": "60–65", "work": 1, "label": "Low cadence 200 W — try + / −"},
+      {"d": 60, "free": 1, "label": "Free ride — try the gears"},
+      {"d": 60, "w": [120, 100], "label": "Cool-down"}
+    ]}
+  ]
+}
