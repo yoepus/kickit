@@ -29,9 +29,9 @@ button.pri{background:var(--ok);color:#0d0f0e;border-color:var(--ok)}
 button:disabled{opacity:.45;cursor:default}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
 .m{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
-.m .k{font-size:13px;color:var(--mute)}
+.m .k{font:700 clamp(18px,3.2vw,24px)/1.1 'Barlow Condensed',sans-serif;color:var(--ink);opacity:.85}
 .m .v{font:700 clamp(34px,7vw,56px)/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
-.m .s{font-size:13px;color:var(--mute);white-space:nowrap}
+.m .s{font-size:15px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m.big{grid-column:span 2}.m.big .v{font-size:clamp(56px,13vw,104px)}
 .v.ok{color:var(--ok)}.v.hi{color:var(--hi)}.v.lo{color:var(--lo)}
 .step{margin-top:10px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
@@ -40,7 +40,8 @@ button:disabled{opacity:.45;cursor:default}
 .fig{position:relative;height:120px;margin-top:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .fig svg{position:absolute;inset:0;width:100%;height:100%}
 .ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
-.ctl{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+.ctl{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+#end.arm{background:var(--hi);color:#0d0f0e;border-color:var(--hi)}
 .ctl .shift{font:700 40px/1 'Barlow Condensed',sans-serif;min-height:80px;transition:background .15s,color .15s}
 .ctl .shift.hit{background:var(--ok);color:#0d0f0e;border-color:var(--ok)}
 .gear{background:var(--panel);border:1px solid var(--line);border-radius:10px;text-align:center;padding:6px;transition:background .15s}
@@ -60,7 +61,7 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,monospace;backgr
 button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
 .log{font:12px/1.4 ui-monospace,monospace;color:var(--mute);max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-@media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ctl{grid-template-columns:repeat(3,minmax(0,1fr))}.ctl #go,.ctl #skip{grid-column:span 1}.ctl #go{grid-column:1/3}.set{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ctl{grid-template-columns:repeat(3,minmax(0,1fr))}.ctl #go,.ctl #skip,.ctl #end{grid-column:span 1}.set{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -73,12 +74,12 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
   <div id="btwarn" class="warn" hidden></div>
 
   <div class="grid">
-    <div class="m big"><div class="k">Power (3 s) · outdoor-equivalent</div><div class="v" id="pw">–</div><div class="s" id="pws">Kickr reads – W</div></div>
+    <div class="m big"><div class="k">Power 3s</div><div class="v" id="pw">–</div><div class="s" id="pws">Kickr reads – W</div></div>
     <div class="m big"><div class="k">Target</div><div class="v" id="tg">–</div><div class="s" id="tgs">–</div></div>
-    <div class="m"><div class="k">Interval left</div><div class="v" id="il">–</div><div class="s" id="ils">–</div></div>
-    <div class="m"><div class="k">Cadence</div><div class="v" id="cd">–</div><div class="s" id="cds">rpm</div></div>
-    <div class="m"><div class="k">Heart rate</div><div class="v" id="hr">–</div><div class="s" id="hrs">bpm</div></div>
-    <div class="m"><div class="k">Elapsed</div><div class="v" id="el">0:00</div><div class="s" id="els">of –</div></div>
+    <div class="m"><div class="k">Left</div><div class="v" id="il">–</div><div class="s" id="ils">–</div></div>
+    <div class="m"><div class="k">Cad</div><div class="v" id="cd">–</div><div class="s" id="cds">rpm</div></div>
+    <div class="m"><div class="k">HR</div><div class="v" id="hr">–</div><div class="s" id="hrs">bpm</div></div>
+    <div class="m"><div class="k">Time</div><div class="v" id="el">0:00</div><div class="s" id="els">of –</div></div>
   </div>
 
   <div class="step"><b id="slabel">Pick a workout below, connect, press Start</b><span class="nx" id="snext"></span></div>
@@ -90,6 +91,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
     <button class="shift" id="up" aria-label="Harder">+</button>
     <button class="pri" id="go">Start</button>
     <button id="skip">Skip interval</button>
+    <button id="end">End ride</button>
   </div>
   <div class="grade"><button id="gdn" aria-label="Grade down">Grade −</button><div class="gval" id="gval">0 %</div><button id="gup" aria-label="Grade up">Grade +</button></div>
   <p class="note" id="shiftnote">+ / − (Click, screen or ↑/↓ keys): in a workout ±5 W on work intervals; in free ride, gears. Grade (Click buttons you teach, screen, or [ / ] keys) sets the free-ride slope.</p>
@@ -168,7 +170,7 @@ let workouts=BUILTIN.slice(), W=null;
 const st={trainer:null,cp:null,running:false,el:0,stepI:0,stepEl:0,bias:0,pw:[],kw:0,cad:0,spd:0,hr:0,lastSent:null,rec:[],freeMode:false,startedAt:null,lastTick:0};
 
 function stepAt(i){return W&&W.steps[i]}
-function targetOut(s,t){ if(!s||s.free)return null; let w=Array.isArray(s.w)?s.w[0]+(s.w[1]-s.w[0])*Math.min(1,t/s.d):s.w; if(s.work)w+=st.bias; return Math.round(w)}
+function targetOut(s,t){ if(!s||s.free)return null; let w=Array.isArray(s.w)?s.w[0]+(s.w[1]-s.w[0])*Math.min(1,t/s.d):s.w; w+=st.bias; return Math.max(40,Math.round(w))}
 const toKickr=w=>Math.round(w*(1-cfg.offset/100));
 const toOut=k=>k/(1-cfg.offset/100);
 const total=()=>W?W.steps.reduce((a,s)=>a+s.d,0):0;
@@ -213,14 +215,23 @@ async function gconn(dev,svcId){ let e0; for(let i=0;i<4;i++){ try{ const g=dev.
 async function setupTrainer(dev){
   const {svc}=await gconn(dev,FTMS);
   const ibd=await svc.getCharacteristic(IBD); await ibd.startNotifications(); ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value));
-  const cp=await svc.getCharacteristic(FCP); await cp.startNotifications(); cp.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; if(v.getUint8(0)===0x80&&v.getUint8(2)!==1)log('Kickr refused op 0x'+v.getUint8(1).toString(16)+' result '+v.getUint8(2))});
-  st.trainer=dev; st.cp=cp; st.lastSent=null;
+  const cp=await svc.getCharacteristic(FCP); await cp.startNotifications(); cp.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; if(v.getUint8(0)===0x80&&v.getUint8(2)!==1){ log('Kickr refused op 0x'+v.getUint8(1).toString(16)+' result '+v.getUint8(2)); if(v.getUint8(1)===0x12&&!st.noCirc){st.noCirc=true;st.simKey=null;log('Gears will use grade steps instead')} }});
+  st.trainer=dev; st.cp=cp; st.lastSent=null; st.mode=null; st.simKey=null;
   await cpw([0x00]); await cpw([0x07]);
   live.trainer.clear(); live.trainer.add(dev); status('trainer'); log('Kickr connected: '+(dev.name||'trainer'));
 }
 let cpBusy=Promise.resolve();
 function cpw(bytes){ if(!st.cp)return Promise.resolve(); cpBusy=cpBusy.then(()=>st.cp.writeValueWithResponse(new Uint8Array(bytes))).catch(e=>log('write failed: '+e.message)); return cpBusy }
-function setErg(kw){ kw=Math.max(0,Math.min(1500,Math.round(kw))); if(st.lastSent!==null&&Math.abs(kw-st.lastSent)<2)return; st.lastSent=kw; cpw([0x05,kw&255,(kw>>8)&255]) }
+/* ERG: write only on a real change (>=3 W) or every 15 s, so ramps don't make the Kickr surge */
+function setErg(kw){ kw=Math.max(0,Math.min(1500,Math.round(kw))); const now=Date.now();
+  if(st.mode==='erg'&&st.lastSent!==null&&Math.abs(kw-st.lastSent)<3&&now-(st.ergAt||0)<15000)return;
+  st.mode='erg'; st.lastSent=kw; st.ergAt=now; st.simKey=null; cpw([0x05,kw&255,(kw>>8)&255]) }
+/* SIM (free ride, pause): the Kickr computes resistance itself from grade; gears change the virtual wheel size */
+const BASE_CIRC=2096;
+function setSim(gr,gear){ const circ=Math.round(BASE_CIRC*GEARS[gear-1]/GEARS[11]); const g=st.noCirc?gr+(gear-12)*0.8:gr;
+  const key=g.toFixed(2)+'|'+(st.noCirc?'-':circ); if(st.mode==='sim'&&st.simKey===key)return; st.mode='sim'; st.simKey=key; st.lastSent=null;
+  if(!st.noCirc){ const c=circ*10; cpw([0x12,c&255,(c>>8)&255]) }
+  const gi=Math.round(g*100); cpw([0x11,0,0,gi&255,(gi>>8)&255,40,51]) }
 function parseIBD(dv){
   const f=dv.getUint16(0,true); let o=2;
   if(!(f&1)){st.spd=dv.getUint16(o,true)/100;o+=2}
@@ -229,13 +240,13 @@ function parseIBD(dv){
   if(f&8)o+=2; if(f&16)o+=3; if(f&32)o+=2;
   if(f&64){st.kw=dv.getInt16(o,true);o+=2}
   if(f&128)o+=2; if(f&256)o+=5;
-  if(f&512&&!live.hr.size){const h=dv.getUint8(o); if(h>0){st.hr=h; st.hrSrc='via Kickr'}}
+  if(f&512&&!live.hr.size){const h=dv.getUint8(o); if(h>0){st.hr=h; st.hrAt=Date.now(); st.hrSrc='via Kickr'}}
 }
 
 /* ---------- Heart rate ---------- */
 async function setupHR(dev){
   const {svc}=await gconn(dev,HRS); const c=await svc.getCharacteristic(HRM);
-  await c.startNotifications(); c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;st.hr=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1);st.hrSrc=dev.name||'strap'});
+  await c.startNotifications(); c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;st.hr=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1);st.hrAt=Date.now();st.hrSrc=dev.name||'strap'});
   live.hr.clear(); live.hr.add(dev); status('hr'); log('HR: '+(dev.name||'strap'));
 }
 
@@ -285,7 +296,7 @@ function grade(dir){ cfg.grade=Math.max(-5,Math.min(15,Math.round((cfg.grade+dir
 function shift(dir){
   const b=$(dir>0?'up':'dn'); b.classList.add('hit'); $('gv').parentNode.classList.add('hit'); clearTimeout(b._t); b._t=setTimeout(()=>{b.classList.remove('hit');$('gv').parentNode.classList.remove('hit')},1000);
   if(st.override||st.freeMode||(stepAt(st.stepI)||{}).free){ cfg.gear=Math.max(1,Math.min(24,cfg.gear+dir)); $('sGear').value=cfg.gear; ls.set('cfg',cfg); flash('Gear '+cfg.gear) }
-  else { st.bias+=5*dir; flash((st.bias>=0?'+':'')+st.bias+' W on work intervals') }
+  else { st.bias+=5*dir; flash('Target '+(st.bias>=0?'+':'')+st.bias+' W') }
   render();
 }
 let flashUntil=0; function flash(t){ $('tgs').textContent=t; flashUntil=Date.now()+1800 }
@@ -301,38 +312,42 @@ function tick(){
       if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); beep(1175,250); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
       else if(s&&s.d-st.stepEl<=3.05&&s.d-st.stepEl>0)beep(660,80); }
     const tOut=st.override||st.freeMode||!s||s.free?null:targetOut(s,st.stepEl);
-    if(tOut!=null)setErg(toKickr(tOut)); else { st.ft=(st.ft||0)*0.6+freePower()*0.4; setErg(toKickr(st.ft)) }
+    if(tOut!=null){ let k=toKickr(tOut); // low-cadence guard: ERG at <35 rpm makes the pedals lock up
+      if(st.cad<35&&st.stepEl>3){ k=Math.min(k,Math.max(60,k*0.5)); if(!st.lowCad){st.lowCad=true;flash('Low cadence — eased off, spin back up')} } else st.lowCad=false;
+      setErg(k) }
+    else setSim(cfg.grade,cfg.gear);
     st.sumP=(st.sumP||0)+outW; st.nP=(st.nP||0)+1; const sk=st.override||st.freeMode?-1:st.stepI; if(st.iKey!==sk){st.iKey=sk;st.iSum=0;st.iN=0} st.iSum+=outW; st.iN++;
     st.rec.push([Math.round(st.el),tOut,Math.round(outW),st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI,Date.now(),st.spd||0]);
   }
+  if(!st.running&&st.cp)setSim(0,12);
   render();
 }
 function render(){
   const s=stepAt(st.stepI); const free=st.override||st.freeMode||!s||!!s.free;
   const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0;
-  const tOut=free?Math.round(freePower()):targetOut(s,st.stepEl);
+  const tOut=free?null:targetOut(s,st.stepEl);
   $('pw').textContent=p3?Math.round(p3):'–'; $('pws').textContent=st.nP?('Avg: session '+Math.round(st.sumP/st.nP)+' W · this interval '+Math.round(st.iSum/st.iN)+' W'):'Kickr reads '+(st.kw||'–')+' W';
   const d=p3&&tOut?p3-tOut:0; $('pw').className='v '+(!p3||!tOut?'':Math.abs(d)<=tOut*0.04?'ok':d>0?'hi':'lo');
   $('tg').textContent=tOut?tOut:'–';
-  if(Date.now()>flashUntil)$('tgs').textContent=free?('Free ride · gear '+cfg.gear+' · '+cfg.grade+' % grade'):(s.cad?('Cadence '+s.cad+' rpm'):'Any cadence')+(s.work&&st.bias?' · bias '+(st.bias>0?'+':'')+st.bias+' W':'');
+  if(Date.now()>flashUntil)$('tgs').textContent=free?('Free ride · gear '+cfg.gear+' · '+cfg.grade+' % grade'):(s.cad?('Cadence '+s.cad+' rpm'):'Any cadence')+(st.bias?' · adjust '+(st.bias>0?'+':'')+st.bias+' W':'');
   $('cd').textContent=st.cad?Math.round(st.cad):'–';
   if(s&&s.cad&&st.cad){const [lo,hi]=s.cad.split('–').map(Number);$('cd').className='v '+(st.cad<lo-2?'lo':st.cad>(hi||lo)+2?'hi':'ok')}else $('cd').className='v';
-  $('hr').textContent=st.hr||'–'; $('hrs').textContent=st.hr?Math.round(st.hr/187*100)+' % of max · '+(st.hrSrc||''):'bpm';
+  const hrOk=st.hr&&Date.now()-(st.hrAt||0)<8000; $('hr').textContent=hrOk?st.hr:'–'; $('hrs').textContent=hrOk?Math.round(st.hr/187*100)+' % max':(st.hr?'signal lost':'bpm');
   $('gval').textContent=(cfg.grade>0?'+':'')+cfg.grade+' %';
   if(free){$('gk').textContent='Gear';$('gv').textContent=cfg.gear;$('gs').textContent='of 24 · '+GEARS[cfg.gear-1].toFixed(1)+' m/rev'}
-  else{$('gk').textContent='Interval bias';$('gv').textContent=(st.bias>0?'+':'')+st.bias+' W';$('gs').textContent='gear '+cfg.gear+' for free ride'}
+  else{$('gk').textContent='Target adjust';$('gv').textContent=(st.bias>0?'+':'')+st.bias+' W';$('gs').textContent='gear '+cfg.gear+' for free ride'}
   $('el').textContent=fmt(st.el); $('els').textContent='of '+fmt(total());
   $('il').textContent=s&&!st.freeMode?fmt(s.d-st.stepEl):'–'; $('ils').textContent=s&&!st.freeMode?('step '+(st.stepI+1)+' of '+W.steps.length):'';
   $('slabel').textContent=W?(st.freeMode?'Done — free ride':s?s.label:''):'Pick a workout';
-  const n=stepAt(st.stepI+1); $('snext').textContent=n&&!st.freeMode?'Next: '+n.label+(n.free?'':' · '+(Array.isArray(n.w)?n.w.join('→'):n.w+(n.work?st.bias:0))+' W')+' · '+fmt(n.d):'';
+  const n=stepAt(st.stepI+1); $('snext').textContent=n&&!st.freeMode?'Next: '+n.label+(n.free?'':' · '+(Array.isArray(n.w)?n.w.join('→'):n.w+st.bias)+' W')+' · '+fmt(n.d):'';
   $('go').textContent=st.running?'Pause':(st.el?'Resume':'Start');
   drawProfile();
 }
 function drawProfile(){
   const svg=$('prof'); const Wd=svg.clientWidth||600,H=svg.clientHeight||120; if(!W){svg.innerHTML='';return}
-  const T=total(); const max=Math.max(cfg.ftp*1.1,...W.steps.map(s=>s.free?0:Math.max(...[].concat(s.w))+(s.work?st.bias:0)));
+  const T=total(); const max=Math.max(cfg.ftp*1.1,...W.steps.map(s=>s.free?0:Math.max(...[].concat(s.w))+st.bias));
   let x=0,out='';
-  for(const s of W.steps){ const w=s.d/T*Wd; const a=s.free?cfg.ftp*.5:[].concat(s.w)[0]+(s.work?st.bias:0), b=s.free?a:[].concat(s.w).slice(-1)[0]+(s.work?st.bias:0);
+  for(const s of W.steps){ const w=s.d/T*Wd; const a=s.free?cfg.ftp*.5:[].concat(s.w)[0]+st.bias, b=s.free?a:[].concat(s.w).slice(-1)[0]+st.bias;
     const ya=H-a/max*(H-8), yb=H-b/max*(H-8); const col=s.free?'var(--rest)':s.work?(a>=cfg.ftp*.88?'var(--hi)':'var(--ok)'):'var(--rest)';
     out+=`<polygon points="${x},${H} ${x},${ya} ${x+w},${yb} ${x+w},${H}" fill="${col}" opacity=".85"/>`; x+=w }
   const ftpY=H-cfg.ftp/max*(H-8); out+=`<line x1="0" x2="${Wd}" y1="${ftpY}" y2="${ftpY}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
@@ -374,7 +389,7 @@ let db=null;
 
 async function finish(){
   if(!st.rec.length){flash('Nothing recorded yet');return}
-  st.running=false; setErg(0); const r=st.rec;
+  st.running=false; setSim(0,12); const r=st.rec;
   const summ=[]; if(W)W.steps.forEach((s,i)=>{const rows=r.filter(x=>x[8]===i&&x[2]>0); if(s.work&&rows.length){const avg=k=>Math.round(rows.reduce((a,x)=>a+(x[k]||0),0)/rows.length); summ.push({step:i+1,label:s.label,target:targetOut(s,0),avgOut:avg(2),avgKickr:avg(3),cad:avg(4),hrEnd:rows[rows.length-1][5]})}});
   const doc={workout:W?W.name:'', workoutId:W?W.id:'', startedAt:st.startedAt, seconds:Math.round(st.el), bias:st.bias, offsetPct:cfg.offset, work:summ, freeSeconds:r.filter(x=>x[8]===-1).length, samples:r.filter((_,i)=>i%5===0)};
   const wa=summ.length?Math.round(summ.reduce((a,x)=>a+x.avgOut,0)/summ.length):null;
@@ -406,10 +421,12 @@ loadSettings();
 [['sOff','offset'],['sFtp','ftp'],['sMass','mass'],['sCda','cda'],['sGrade','grade'],['sGear','gear']].forEach(([id,k])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){cfg[k]=k==='gear'?Math.max(1,Math.min(24,Math.round(v))):v;ls.set('cfg',cfg);st.lastSent=null;render()}}));
 $('bT').onclick=()=>pick('trainer'); $('bH').onclick=()=>pick('hr'); $('bC').onclick=()=>pick('click'); $('learn').onclick=learn;
 $('up').onclick=()=>shift(1); $('dn').onclick=()=>shift(-1); $('gup').onclick=()=>grade(1); $('gdn').onclick=()=>grade(-1);
-$('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running)setErg(toKickr(100)); try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
+$('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running)setSim(0,12); try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
 $('skip').onclick=()=>{ const s=stepAt(st.stepI); if(!s)return; st.el+=s.d-st.stepEl; st.stepEl=s.d; tick() };
 $('fin').onclick=finish;
-$('frb').onclick=()=>{ st.override=!st.override; st.ft=0; st.lastSent=null; $('frb').textContent=st.override?'Back to workout':'Free ride now'; $('frb').classList.toggle('ovr',st.override); flash(st.override?'Free ride — workout paused at '+fmt(st.stepEl)+' into this interval':'Back to the workout'); render() }; $('ftmsfree').onclick=()=>{cpw([0x01]);st.lastSent=null;log('Trainer released')};
+$('end').onclick=()=>{ const b=$('end'); if(!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent='Tap again to end'; clearTimeout(b._t); b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='End ride'},3000); return }
+  clearTimeout(b._t); b.classList.remove('arm'); b.textContent='End ride'; finish() };
+$('frb').onclick=()=>{ st.override=!st.override; st.lastSent=null; st.simKey=null; $('frb').textContent=st.override?'Back to workout':'Free ride now'; $('frb').classList.toggle('ovr',st.override); flash(st.override?'Free ride — workout paused at '+fmt(st.stepEl)+' into this interval':'Back to the workout'); render() }; $('ftmsfree').onclick=()=>{cpw([0x01]);st.lastSent=null;log('Trainer released')};
 $('wsel').onchange=e=>choose(+e.target.value);
 $('wload').onclick=()=>{ try{ const w=validate(JSON.parse($('wjson').value)); workouts.unshift(w); fillSelect(); $('wsel').value=0; choose(0); log('Loaded '+w.name) }catch(e){ log('Paste error: '+e.message); flash('That JSON didn’t load — see log') } };
 $('wcopy').onclick=()=>{ if(W)navigator.clipboard.writeText(JSON.stringify(W)).then(()=>flash('Copied'),()=>{$('wjson').value=JSON.stringify(W)}) };
