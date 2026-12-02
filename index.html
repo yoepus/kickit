@@ -77,6 +77,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
     <div class="chips"><span class="chip" id="cT">Kickr</span><span class="chip" id="cC">Click</span><span class="chip" id="cH">HR</span><span class="chip" id="cD">Plan sync</span><span class="chip" id="cS">Strava</span></div>
   </div>
   <div id="btwarn" class="warn" hidden></div>
+  <div id="resume" class="warn" hidden><b id="rtxt"></b><div class="row" style="margin-top:8px"><button class="pri" id="rgo">Resume ride</button><button id="rend">End &amp; upload</button><button id="rdis">Discard</button></div></div>
 
   <div class="grid">
     <div class="m big"><div class="k">Power 3s</div><div class="v" id="pw">–</div><div class="s" id="pws">Kickr reads – W</div></div>
@@ -337,6 +338,7 @@ function tick(){
       setErg(k) }
     else setSim(cfg.grade,cfg.gear);
     st.sumP=(st.sumP||0)+outW; st.nP=(st.nP||0)+1; const sk=st.override||st.freeMode?-1:st.stepI; if(st.iKey!==sk){st.iKey=sk;st.iSum=0;st.iN=0} st.iSum+=outW; st.iN++;
+    if(st.rec.length%5===4)saveLive();
     st.rec.push([Math.round(st.el),tOut,Math.round(outW),st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI,Date.now(),st.spd||0]);
   }
   if(!st.running&&st.cp)setSim(0,12);
@@ -387,7 +389,7 @@ function fillSelect(){
   const sel=$('wsel'); const today=todayStr();
   sel.innerHTML=''; workouts.forEach((w,i)=>{const o=document.createElement('option');o.value=i;const nd=nextDate(w);o.textContent=(nd?(nd===today?'Today':nd)+' · ':'')+w.name;sel.appendChild(o)});
   let pick=workouts.findIndex(w=>wDates(w).includes(today)); if(pick<0){let best='';workouts.forEach((w,i)=>{const nd=nextDate(w);if(nd&&(!best||nd<best)){best=nd;pick=i}})} if(pick<0)pick=0;
-  if(!st.el){sel.value=pick;choose(pick)}
+  if(!st.el){sel.value=pick;choose(pick)} else if(W){ const k=workouts.findIndex(w=>w.id&&w.id===W.id); if(k>=0){sel.value=k;W=workouts[k]} }
 }
 function choose(i){ if(st.running&&st.rec.length&&!st.ending)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false;st.sumP=0;st.nP=0;st.iKey=null;st.iSum=0;st.iN=0;st.ergPref=null;st.running=false;st.pw=[]; $('wname').textContent=W.name; render() }
 function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new Error('needs steps'); w.steps.forEach(s=>{if(!(s.d>0))throw new Error('every step needs d (seconds)'); if(!s.free&&s.w==null)throw new Error('steps need w (watts) or free:1')}); w.name=String(w.name||'Pasted workout'); return w }
@@ -425,6 +427,7 @@ async function finish(){
   const h=ls.get('hist',[]); h.unshift({at:st.startedAt||Date.now(),name:doc.workout,sec:doc.seconds,work:summ.length,avg:wa,id:doc.workoutId}); ls.set('hist',h.slice(0,5)); showHist();
   if(sv.refresh&&!st.uploaded){ st.uploaded=true; stravaUpload(doc,r,summ).catch(e=>{st.uploaded=false;smsg('Upload failed: '+e.message);flash('Strava upload failed — see Settings')}) }
   if(db){ try{ await db.collection('sessions').doc(new Date(st.startedAt||Date.now()).toISOString().slice(0,16).replace(/[:T]/g,'-')).set(doc); flash('Saved — Claude can read this session'); log('Session saved') }catch(e){log('Save failed: '+e.message);flash('Save failed — see log')} }
+  clearLive(); $('resume').hidden=true;
   st.lastDoc=doc; st.lastRec=r; st.lastSumm=summ; st.lastW=W; $('shareimg').hidden=false; $('saveimg').hidden=false;
   const keep=+$('wsel').value; choose(keep); toast(sv.refresh?'Ride ended — uploading to Strava':'Ride ended — saved');
   render();
@@ -451,7 +454,7 @@ loadSettings();
 [['sOff','offset'],['sFtp','ftp'],['sMass','mass'],['sCda','cda'],['sGrade','grade'],['sGear','gear']].forEach(([id,k])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){cfg[k]=k==='gear'?Math.max(1,Math.min(24,Math.round(v))):v;ls.set('cfg',cfg);ls.set('touched.'+k,true);st.lastSent=null;render()}}));
 $('bT').onclick=()=>pick('trainer'); $('bH').onclick=()=>pick('hr'); $('bC').onclick=()=>pick('click'); $('learn').onclick=learn;
 $('up').onclick=()=>shift(1); $('dn').onclick=()=>shift(-1); $('gup').onclick=()=>grade(1); $('gdn').onclick=()=>grade(-1);
-$('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running)setSim(0,12); try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
+$('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running){setSim(0,12);saveLive()} try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
 $('skip').onclick=()=>{ const s=stepAt(st.stepI); if(!s)return; st.el+=s.d-st.stepEl; st.stepEl=s.d; tick() };
 $('fin').onclick=finish;
 $('forget').onclick=async()=>{ const b=$('forget'); if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to forget';setTimeout(()=>{b.classList.remove('arm');b.textContent='Forget all devices'},3000);return}
@@ -594,7 +597,23 @@ async function stravaUpload(doc,rec,summ){
   smsg(j.activity_id?'Uploaded to Strava — activity '+j.activity_id:'Uploaded — Strava is still processing it'); flash('Uploaded to Strava ✓');
 }
 if(/[?&]debug/.test(location.search))window.__kickit={st,summaryCanvas,workouts};
-fillSelect(); showHist(); navMove(0); $('toast').classList.remove('on'); setInterval(tick,1000); autoConnect();
+/* ---------- crash / navigate-away recovery ---------- */
+const LIVEKEYS=['stepI','stepEl','el','bias','freeMode','override','ergPref','startedAt','sumP','nP','iKey','iSum','iN'];
+function saveLive(){ if(!W||!st.rec.length)return; const o={v:1,at:Date.now(),W,wid:W.id,rec:st.rec}; LIVEKEYS.forEach(k=>o[k]=st[k]); ls.set('live',o) }
+function clearLive(){ try{localStorage.removeItem('kwc.live')}catch(e){} }
+function restoreLive(o){ let i=workouts.findIndex(w=>w.id&&w.id===o.wid); if(i<0){workouts.unshift(o.W);fillSelect();i=0} $('wsel').value=i; W=workouts[i];
+  LIVEKEYS.forEach(k=>st[k]=o[k]); st.rec=o.rec; st.running=false; st.uploaded=false; st.pw=[]; st.lastSent=null; st.simKey=null;
+  $('wname').textContent=W.name; $('frb').textContent=st.override?'Back to workout':'Free ride now'; $('frb').classList.toggle('ovr',!!st.override); $('resume').hidden=true; render() }
+function offerResume(){ const o=ls.get('live',null); if(!o||!o.rec||o.rec.length<10||Date.now()-o.at>12*3600e3)return;
+  $('rtxt').textContent='Unfinished ride: '+(o.W&&o.W.name||'ride')+' — '+fmt(o.el)+' ridden, last saved '+new Date(o.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'.';
+  $('resume').hidden=false;
+  $('rgo').onclick=()=>{ restoreLive(o); toast('Ride restored at '+fmt(st.el)+' — press Resume'); log('Restored ride: '+o.rec.length+' s of data') };
+  $('rend').onclick=()=>{ restoreLive(o); finish() };
+  $('rdis').onclick=()=>{ clearLive(); $('resume').hidden=true; toast('Unfinished ride discarded') } }
+document.addEventListener('visibilitychange',()=>{ if(document.hidden)saveLive() });
+addEventListener('pagehide',saveLive);
+addEventListener('beforeunload',e=>{ saveLive(); if(st.running){ e.preventDefault(); e.returnValue='' } });
+fillSelect(); showHist(); navMove(0); offerResume(); $('toast').classList.remove('on'); setInterval(tick,1000); autoConnect();
 }
 </script>
 </body>

@@ -72,6 +72,7 @@ My workouts are written for my own training plan and pushed here. Replace them w
 - **A button won't go green:** close Zwift and the Wahoo app, because the Kickr allows only a few Bluetooth connections. Press a Click button to wake it.
 - **Devices don't reconnect on reload:** enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
 - **Click presses do nothing:** Settings → Teach Click buttons, then press + and −. If that fails, copy the Connection log.
+- **Closed the tab or the phone killed the page mid-ride?** The ride is saved in the browser every 5 seconds. Reopen kickit and an **Unfinished ride** banner offers **Resume**, **End & upload** or **Discard** (kept for 12 hours).
 - **"Release trainer"** in Settings ends ERG control, for example before switching to another app.
 
 ## Using it for your own setup
