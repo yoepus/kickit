@@ -42,7 +42,7 @@ All targets in `workouts.json` are **outdoor watts as read by the 4iiii crank me
 {
   "config": { "offset": 5.4, "ftp": 233, "mass": 94 },
   "workouts": [
-    { "id": "lc-2026-12-07", "date": "2026-12-07", "name": "Low-cadence 3×12 @ 195 W",
+    { "id": "lc-3x12-195", "dates": ["2026-12-07", "2026-12-14"], "name": "Low-cadence 3×12 @ 195 W",
       "steps": [
         { "d": 600, "w": [110, 140], "label": "Warm-up" },
         { "d": 720, "w": 195, "cad": "60–65", "work": 1, "label": "Rep 1 of 3" },
@@ -55,6 +55,8 @@ All targets in `workouts.json` are **outdoor watts as read by the 4iiii crank me
 
 | Field | Meaning |
 |---|---|
+| `id` | Stable name for the workout. Keep it when the workout is reused |
+| `dates` | Days to ride it (`["2026-12-02", "2026-12-09"]`). Reuse a workout by adding a date instead of copying it. On open, the app picks today's workout, or else the next one. A single `date` still works |
 | `d` | Step length in seconds |
 | `w` | Target in outdoor watts. A number for steady, `[from, to]` for a ramp |
 | `work` | `1` marks a work interval: + / − bias applies, and the step is summarised after the ride |

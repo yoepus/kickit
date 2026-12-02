@@ -378,10 +378,15 @@ function drawProfile(){
 const ro=new ResizeObserver(drawProfile); ro.observe($('prof'));
 
 /* ---------- workouts list / plan sync ---------- */
+/* a workout can carry one "date" or a "dates" list, so the same session is reused on several days */
+function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0') }
+function wDates(w){ return [].concat(Array.isArray(w.dates)?w.dates:[], w.date?[w.date]:[]).map(String).sort() }
+function nextDate(w){ const t=todayStr(); return wDates(w).find(d=>d>=t)||'' }
+function bySoonest(a,b){ return (nextDate(a)||'9999').localeCompare(nextDate(b)||'9999') }
 function fillSelect(){
-  const sel=$('wsel'); const today=new Date().toISOString().slice(0,10);
-  sel.innerHTML=''; workouts.forEach((w,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(w.date?w.date+' · ':'')+w.name;sel.appendChild(o)});
-  let pick=workouts.findIndex(w=>w.date===today); if(pick<0)pick=workouts.findIndex(w=>w.date&&w.date>today); if(pick<0)pick=0;
+  const sel=$('wsel'); const today=todayStr();
+  sel.innerHTML=''; workouts.forEach((w,i)=>{const o=document.createElement('option');o.value=i;const nd=nextDate(w);o.textContent=(nd?(nd===today?'Today':nd)+' · ':'')+w.name;sel.appendChild(o)});
+  let pick=workouts.findIndex(w=>wDates(w).includes(today)); if(pick<0){let best='';workouts.forEach((w,i)=>{const nd=nextDate(w);if(nd&&(!best||nd<best)){best=nd;pick=i}})} if(pick<0)pick=0;
   if(!st.el){sel.value=pick;choose(pick)}
 }
 function choose(i){ if(st.running&&st.rec.length&&!st.ending)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false;st.sumP=0;st.nP=0;st.iKey=null;st.iSum=0;st.iN=0;st.ergPref=null;st.running=false;st.pw=[]; $('wname').textContent=W.name; render() }
@@ -391,7 +396,7 @@ function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new 
 (async()=>{ if(!/^https?:/.test(location.protocol))return;
   try{ const r=await fetch('workouts.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok)throw new Error('HTTP '+r.status);
     const j=await r.json(); const list=[]; (Array.isArray(j)?j:j.workouts||[]).forEach((w,i)=>{try{w=validate(w);w.id=w.id||('w'+i);list.push(w)}catch(e){log('skipped workout: '+e.message)}});
-    list.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+    list.sort(bySoonest);
     if(j.config){['offset','ftp','mass'].forEach(k=>{if(typeof j.config[k]==='number')cfg[k]=j.config[k]});
       LEARN.forEach(([k])=>{if(!cfg[k]&&typeof j.config[k]==='string')cfg[k]=j.config[k]});
       ['gear','cda','grade'].forEach(k=>{if(typeof j.config[k]==='number'&&!ls.get('touched.'+k,false))cfg[k]=j.config[k]});
@@ -405,7 +410,7 @@ let db=null;
     const t=setTimeout(()=>log('Plan sync timed out — using built-in workouts'),10000);
     db.collection('workouts').onSnapshot(snap=>{ clearTimeout(t); const list=[];
       snap.docs.forEach(d=>{try{const w=validate(Object.assign({},d.data()));w.id=d.id;list.push(w)}catch(e){log('skipped workout '+d.id+': '+e.message)}});
-      list.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+      list.sort(bySoonest);
       workouts=list.concat(BUILTIN); chip('cD',true); fillSelect(); showHist(); log('Plan sync: '+list.length+' planned workouts') },e=>{clearTimeout(t);log('Plan sync error: '+e.message)});
     db.doc('config/main').get().then(d=>{const c=d&&d.data&&d.data(); if(c){ ['offset','ftp','mass'].forEach(k=>{if(typeof c[k]==='number')cfg[k]=c[k]}); loadSettings(); render() }}).catch(()=>{});
   }catch(e){log('Plan sync unavailable')}
