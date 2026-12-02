@@ -56,6 +56,88 @@
           "label": "Cool-down — your gears"
         }
       ]
+    },
+    {
+      "id": "end60-2026-12-02",
+      "date": "2026-12-02",
+      "name": "Endurance 60 — 45 min @ 155 W",
+      "steps": [
+        {
+          "d": 600,
+          "w": [
+            100,
+            130
+          ],
+          "label": "Warm-up — your gears, build to 130 W"
+        },
+        {
+          "d": 900,
+          "w": 155,
+          "work": 1,
+          "label": "Endurance 1 of 3 — 145–165 W, HR ≤ 147"
+        },
+        {
+          "d": 900,
+          "w": 155,
+          "work": 1,
+          "label": "Endurance 2 of 3 — 145–165 W, HR ≤ 147"
+        },
+        {
+          "d": 900,
+          "w": 155,
+          "work": 1,
+          "label": "Endurance 3 of 3 — 145–165 W, HR ≤ 147"
+        },
+        {
+          "d": 300,
+          "w": [
+            130,
+            100
+          ],
+          "label": "Cool-down — your gears"
+        }
+      ]
+    },
+    {
+      "id": "end75-2026-12-03",
+      "date": "2026-12-03",
+      "name": "Endurance 75 (only if Thu town day is off) — 60 min @ 155 W",
+      "steps": [
+        {
+          "d": 600,
+          "w": [
+            100,
+            130
+          ],
+          "label": "Warm-up — your gears, build to 130 W"
+        },
+        {
+          "d": 1200,
+          "w": 155,
+          "work": 1,
+          "label": "Endurance 1 of 3 — 145–165 W, HR ≤ 147"
+        },
+        {
+          "d": 1200,
+          "w": 155,
+          "work": 1,
+          "label": "Endurance 2 of 3 — 145–165 W, HR ≤ 147"
+        },
+        {
+          "d": 1200,
+          "w": 155,
+          "work": 1,
+          "label": "Endurance 3 of 3 — 145–165 W, HR ≤ 147"
+        },
+        {
+          "d": 300,
+          "w": [
+            130,
+            100
+          ],
+          "label": "Cool-down — your gears"
+        }
+      ]
     }
   ]
 }
