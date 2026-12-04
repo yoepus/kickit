@@ -1,106 +1,174 @@
 {
-  "config": {
-    "offset": 5.4,
-    "ftp": 233,
-    "mass": 94,
-    "gear": 12,
-    "cda": 0.32,
-    "grade": 0,
-    "clickUp": "3s5Waz11sYvclKgK3Af1tA==|2308ffdfffff0f",
-    "clickDn": "3s5Waz11sYvclKgK3Af1tA==|2308fffdffff0f",
-    "clickGup": "3s5Waz11sYvclKgK3Af1tA==|2308bfffffff0f",
-    "clickGdn": "3s5Waz11sYvclKgK3Af1tA==|2308dfffffff0f",
-    "clickSel": "3s5Waz11sYvclKgK3Af1tA==|2308efffffff0f",
-    "clickLeft": "3s5Waz11sYvclKgK3Af1tA==|2308feffffff0f",
-    "clickRight": "3s5Waz11sYvclKgK3Af1tA==|2308fbffffff0f",
-    "clickGo": "3s5Waz11sYvclKgK3Af1tA==|2308fffeffff0f"
-  },
-  "workouts": [
+ "config": {
+  "offset": 5.4,
+  "ftp": 233,
+  "mass": 94,
+  "gear": 12,
+  "cda": 0.32,
+  "grade": 0,
+  "clickUp": "3s5Waz11sYvclKgK3Af1tA==|2308ffdfffff0f",
+  "clickDn": "3s5Waz11sYvclKgK3Af1tA==|2308fffdffff0f",
+  "clickGup": "3s5Waz11sYvclKgK3Af1tA==|2308bfffffff0f",
+  "clickGdn": "3s5Waz11sYvclKgK3Af1tA==|2308dfffffff0f",
+  "clickSel": "3s5Waz11sYvclKgK3Af1tA==|2308efffffff0f",
+  "clickLeft": "3s5Waz11sYvclKgK3Af1tA==|2308feffffff0f",
+  "clickRight": "3s5Waz11sYvclKgK3Af1tA==|2308fbffffff0f",
+  "clickGo": "3s5Waz11sYvclKgK3Af1tA==|2308fffeffff0f"
+ },
+ "workouts": [
+  {
+   "id": "end60",
+   "name": "Endurance 60 — 3×15 @ 155 W",
+   "dates": [
+    "2026-12-02"
+   ],
+   "steps": [
     {
-      "id": "end60",
-      "name": "Endurance 60 — 3×15 @ 155 W",
-      "dates": [
-        "2026-12-02"
-      ],
-      "steps": [
-        {
-          "d": 600,
-          "w": [
-            100,
-            130
-          ],
-          "label": "Warm-up — your gears, build to 130 W"
-        },
-        {
-          "d": 900,
-          "w": 155,
-          "work": 1,
-          "label": "Endurance 1 of 3 — 145–165 W, HR ≤ 147"
-        },
-        {
-          "d": 900,
-          "w": 155,
-          "work": 1,
-          "label": "Endurance 2 of 3 — 145–165 W, HR ≤ 147"
-        },
-        {
-          "d": 900,
-          "w": 155,
-          "work": 1,
-          "label": "Endurance 3 of 3 — 145–165 W, HR ≤ 147"
-        },
-        {
-          "d": 300,
-          "w": [
-            130,
-            100
-          ],
-          "label": "Cool-down — your gears"
-        }
-      ]
+     "d": 600,
+     "w": [
+      100,
+      130
+     ],
+     "label": "Warm-up — your gears, build to 130 W"
     },
     {
-      "id": "end75",
-      "name": "Endurance 75 — 3×20 @ 155 W",
-      "dates": [
-        "2026-12-03"
-      ],
-      "steps": [
-        {
-          "d": 600,
-          "w": [
-            100,
-            130
-          ],
-          "label": "Warm-up — your gears, build to 130 W"
-        },
-        {
-          "d": 1200,
-          "w": 155,
-          "work": 1,
-          "label": "Endurance 1 of 3 — 145–165 W, HR ≤ 147"
-        },
-        {
-          "d": 1200,
-          "w": 155,
-          "work": 1,
-          "label": "Endurance 2 of 3 — 145–165 W, HR ≤ 147"
-        },
-        {
-          "d": 1200,
-          "w": 155,
-          "work": 1,
-          "label": "Endurance 3 of 3 — 145–165 W, HR ≤ 147"
-        },
-        {
-          "d": 300,
-          "w": [
-            130,
-            100
-          ],
-          "label": "Cool-down — your gears"
-        }
-      ]
+     "d": 900,
+     "w": 155,
+     "work": 1,
+     "label": "Endurance 1 of 3 — 145–165 W, HR ≤ 147"
+    },
+    {
+     "d": 900,
+     "w": 155,
+     "work": 1,
+     "label": "Endurance 2 of 3 — 145–165 W, HR ≤ 147"
+    },
+    {
+     "d": 900,
+     "w": 155,
+     "work": 1,
+     "label": "Endurance 3 of 3 — 145–165 W, HR ≤ 147"
+    },
+    {
+     "d": 300,
+     "w": [
+      130,
+      100
+     ],
+     "label": "Cool-down — your gears"
     }
-  ]
+   ]
+  },
+  {
+   "id": "end75",
+   "name": "Endurance 75 — 3×20 @ 155 W",
+   "dates": [
+    "2026-12-03"
+   ],
+   "steps": [
+    {
+     "d": 600,
+     "w": [
+      100,
+      130
+     ],
+     "label": "Warm-up — your gears, build to 130 W"
+    },
+    {
+     "d": 1200,
+     "w": 155,
+     "work": 1,
+     "label": "Endurance 1 of 3 — 145–165 W, HR ≤ 147"
+    },
+    {
+     "d": 1200,
+     "w": 155,
+     "work": 1,
+     "label": "Endurance 2 of 3 — 145–165 W, HR ≤ 147"
+    },
+    {
+     "d": 1200,
+     "w": 155,
+     "work": 1,
+     "label": "Endurance 3 of 3 — 145–165 W, HR ≤ 147"
+    },
+    {
+     "d": 300,
+     "w": [
+      130,
+      100
+     ],
+     "label": "Cool-down — your gears"
+    }
+   ]
+  },
+  {
+   "id": "lc-4x12-195",
+   "name": "Low-cadence 4×12 @ 195 W",
+   "dates": [
+    "2026-12-09"
+   ],
+   "steps": [
+    {
+     "d": 600,
+     "w": [
+      110,
+      140
+     ],
+     "label": "Warm-up — your gears, build to 140 W"
+    },
+    {
+     "d": 720,
+     "w": 195,
+     "cad": "60–65",
+     "work": 1,
+     "label": "Low-cadence 1 of 4 — 190–200 W, 60–65 rpm seated"
+    },
+    {
+     "d": 240,
+     "w": 120,
+     "label": "Recover — easy spin"
+    },
+    {
+     "d": 720,
+     "w": 195,
+     "cad": "60–65",
+     "work": 1,
+     "label": "Low-cadence 2 of 4 — 190–200 W, 60–65 rpm seated"
+    },
+    {
+     "d": 240,
+     "w": 120,
+     "label": "Recover — easy spin"
+    },
+    {
+     "d": 720,
+     "w": 195,
+     "cad": "60–65",
+     "work": 1,
+     "label": "Low-cadence 3 of 4 — 190–200 W, 60–65 rpm seated"
+    },
+    {
+     "d": 240,
+     "w": 120,
+     "label": "Recover — easy spin"
+    },
+    {
+     "d": 720,
+     "w": 195,
+     "cad": "60–65",
+     "work": 1,
+     "label": "Low-cadence 4 of 4 — 190–200 W, 60–65 rpm seated"
+    },
+    {
+     "d": 300,
+     "w": [
+      130,
+      100
+     ],
+     "label": "Cool-down — your gears"
+    }
+   ]
+  }
+ ]
 }
