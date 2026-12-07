@@ -18,6 +18,8 @@ It's freely available: anyone can use it, fork it, and change or extend it howev
 - **Planned workouts load automatically** from `workouts.json` in this repo. On open, today's session (or the next one) is preselected.
 - **Zwift Click shifting.** In a workout, + / − move work-interval targets by ±5 W. In free ride they change between 24 virtual gears, where the app sets trainer resistance from gear, cadence, rider mass, CdA and grade.
 - **ERG only where it matters.** Work intervals run in ERG; warm-ups, recoveries and cool-downs default to your own gears, cadence and grade, with the planned watts shown as "Aim". **ERG on/off** flips the current step.
+- **Low-cadence steps ride on your gears by default.** In ERG the trainer holds watts, so as cadence sags the torque climbs and the pedals spiral towards a stall. Work steps with a `cad` target below 75 rpm therefore start with ERG off and the target shown as "Aim". Settings → *ERG on low-cadence steps* switches this to **Soft** (ERG, but it holds torque rather than watts once cadence falls below the band) or **On**.
+- **Smoother ERG.** Each ERG step ramps in over 10 s from what you're riding. If cadence falls below the step's band (5 rpm below it in normal ERG), the target eases off in proportion and comes back at up to 6 W/s as you spin back up — no more hard halving at 35 rpm.
 - **Free ride at any time.** "Free ride now" pauses the workout clock mid-interval, and "Back to workout" resumes it. After the last interval the app stays in free ride until you press Finish.
 - **Heart rate** from any Bluetooth strap (Polar Verity Sense, Polar H10), or from the Kickr if it relays one.
 - **Remembers devices.** After the first pairing it reconnects the Kickr, Clicks and HR on load. The buttons turn green when paired.
@@ -62,6 +64,7 @@ All targets in `workouts.json` are **outdoor watts as read by the 4iiii crank me
 | `work` | `1` marks a work interval: + / − bias applies, and the step is summarised after the ride |
 | `cad` | Cadence target shown on screen (`"60–65"`, `"90"`) |
 | `free` | `1` makes it a free-ride step with gears and no ERG target |
+| `lowCadErg` | On a workout: `"off"`, `"soft"` or `"on"` for its steps below 75 rpm, overriding the Settings choice. Also accepted in `config` |
 | `erg` | Override ERG for the step. Default: work steps ERG, others use your gears with the target shown as "Aim". The **ERG on/off** button flips it for the current step |
 | `label` | Text shown during the step |
 
@@ -71,6 +74,7 @@ My workouts are written for my own training plan and pushed here. Replace them w
 
 - **A button won't go green:** close Zwift and the Wahoo app, because the Kickr allows only a few Bluetooth connections. Press a Click button to wake it.
 - **Devices don't reconnect on reload:** enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
+- **ERG feels far harder than the watts at low cadence:** ride the big chainring (with a cassette, a middle cog ~17 t) so the flywheel spins faster and the trainer reacts less, or leave low-cadence steps on your gears (the default).
 - **Click presses do nothing:** Settings → Teach Click buttons, then press + and −. If that fails, copy the Connection log.
 - **Closed the tab or the phone killed the page mid-ride?** The ride is saved in the browser every 5 seconds. Reopen kickit and an **Unfinished ride** banner offers **Resume**, **End & upload** or **Discard** (kept for 12 hours).
 - **"Release trainer"** in Settings ends ERG control, for example before switching to another app.

@@ -89,6 +89,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
   </div>
 
   <div class="step"><b id="slabel">Pick a workout below, connect, press Start</b><span class="nx" id="snext"></span></div>
+  <p class="note" id="lctip" hidden>Low cadence: ride the big chainring (and with a cassette, a middle cog ~17 t) so the flywheel spins faster and ERG reacts less. ERG on/off flips this step.</p>
   <div class="fig"><svg id="prof" aria-label="Workout profile"></svg></div>
 
   <div class="ctl">
@@ -128,6 +129,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
       <div><label for="sCda">CdA (free ride)</label><input id="sCda" type="number" step="0.01"></div>
       <div><label for="sGrade">Free-ride grade (%)</label><input id="sGrade" type="number" step="0.5"></div>
       <div><label for="sGear">Gear (1–24)</label><input id="sGear" type="number" min="1" max="24"></div>
+      <div><label for="sLc">ERG on low-cadence steps (&lt; 75 rpm)</label><select id="sLc" style="width:100%"><option value="off">Off — your gears, aim shown</option><option value="soft">Soft — eases with cadence</option><option value="on">On</option></select></div>
     </div>
     <p class="note">Targets in workouts are outdoor (4iiii) watts, as in the plan; the app sends them to the Kickr lowered by this %. Measured 29 Nov: 5.4 %.</p>
     <form id="sForm" class="set" style="margin-top:8px" method="post" action="./">
@@ -158,13 +160,13 @@ const $=id=>document.getElementById(id);
 const FTMS=0x1826, IBD=0x2ad2, FCP=0x2ad9, HRS=0x180d, HRM=0x2a37;
 const ZS='00000001-19ca-4651-86e5-fa29dcdd09d1', ZA='00000002-19ca-4651-86e5-fa29dcdd09d1', ZRX='00000003-19ca-4651-86e5-fa29dcdd09d1', ZTX='00000004-19ca-4651-86e5-fa29dcdd09d1';
 const ls={get(k,d){try{const v=localStorage.getItem('kwc.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kwc.'+k,JSON.stringify(v))}catch(e){}}};
-const cfg=Object.assign({offset:5.4,ftp:233,mass:94,cda:0.32,grade:0,gear:12,clickUp:null,clickDn:null},ls.get('cfg',{}));
+const cfg=Object.assign({offset:5.4,ftp:233,mass:94,cda:0.32,grade:0,gear:12,lowCadErg:'off',clickUp:null,clickDn:null},ls.get('cfg',{}));
 const log=m=>{const l=$('log');l.textContent=(new Date().toTimeString().slice(0,8)+' '+m+'\n'+l.textContent).slice(0,6000)};
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 
 /* ---------- built-in workouts (targets = outdoor 4iiii watts) ---------- */
 const BUILTIN=[
- {id:'test3',name:'Quick test — 3 min',steps:[{d:30,w:[100,130],label:'Spin up — your gears'},{d:45,w:180,work:1,label:'ERG 180 W'},{d:45,w:200,cad:'60–65',work:1,label:'ERG 200 W at 60–65 rpm'},{d:30,free:1,label:'Free ride — gears & grade'},{d:30,w:[120,100],label:'Cool-down — your gears'}]},
+ {id:'test3',name:'Quick test — 3 min',steps:[{d:30,w:[100,130],label:'Spin up — your gears'},{d:45,w:180,work:1,label:'ERG 180 W'},{d:45,w:200,cad:'60–65',work:1,label:'Low cadence 200 W at 60–65 rpm'},{d:30,free:1,label:'Free ride — gears & grade'},{d:30,w:[120,100],label:'Cool-down — your gears'}]},
  {id:'lc3x12',name:'Low-cadence 3×12 @ 195 W',steps:[
   {d:480,w:[110,140],label:'Warm-up'},{d:30,w:140,cad:'90',label:'Opener'},{d:60,w:120,label:'Easy'},{d:30,w:140,cad:'90',label:'Opener'},{d:120,w:128,label:'Easy'},
   {d:720,w:195,cad:'60–65',work:1,label:'Rep 1 of 3'},{d:240,w:120,label:'Recover'},
@@ -176,13 +178,32 @@ const BUILTIN=[
 let workouts=BUILTIN.slice(), W=null;
 
 /* ---------- state ---------- */
-const st={trainer:null,cp:null,running:false,el:0,stepI:0,stepEl:0,bias:0,pw:[],kw:0,cad:0,spd:0,hr:0,lastSent:null,rec:[],freeMode:false,startedAt:null,lastTick:0};
+const st={trainer:null,cp:null,running:false,el:0,stepI:0,stepEl:0,bias:0,pw:[],kw:0,cad:0,spd:0,hr:0,lastSent:null,rec:[],freeMode:false,startedAt:null,lastTick:0,cadS:0,ec:null};
 
 function stepAt(i){return W&&W.steps[i]}
 function targetOut(s,t){ if(!s||s.free)return null; let w=Array.isArray(s.w)?s.w[0]+(s.w[1]-s.w[0])*Math.min(1,t/s.d):s.w; w+=st.bias; return Math.max(40,Math.round(w))}
 const toKickr=w=>Math.round(w*(1-cfg.offset/100));
 const toOut=k=>k/(1-cfg.offset/100);
 const total=()=>W?W.steps.reduce((a,s)=>a+s.d,0):0;
+
+/* ---------- low cadence and ERG smoothing ---------- */
+/* ERG holds watts, so torque rises as cadence falls and the pedals can spiral to a stall.
+   Steps with a cadence target below LOWCAD rpm default to your gears (cfg.lowCadErg 'off'),
+   or run ERG with a torque cap at the bottom of the band ('soft'), or 5 rpm below it ('on'). */
+const LOWCAD=75, RAMP=10;
+function cadBand(s){ if(!s||!s.cad)return null; const [lo,hi]=String(s.cad).split(/[–-]/).map(Number); return isNaN(lo)?null:{lo,hi:hi||lo} }
+function isLowCad(s){ const b=cadBand(s); return !!(b&&b.lo<LOWCAD) }
+function lowCadMode(){ const m=(W&&W.lowCadErg)||cfg.lowCadErg; return ['off','soft','on'].includes(m)?m:'off' }
+function torqueRef(s){ const b=cadBand(s); if(!b)return 55; return isLowCad(s)&&lowCadMode()!=='on'?b.lo:b.lo-5 }
+/* one ERG command per second: ramp in over RAMP s from what you're riding, hold torque
+   (not watts) below the cadence floor, and change at most +6 / −20 W per second after the ramp */
+function ergStep(c,k,cad,ref,dt){
+  c.t+=dt; let want=c.t<RAMP?c.from+(k-c.from)*c.t/RAMP:k;
+  const cap=cad<ref?Math.max(Math.min(k,50),k*Math.max(0.35,cad/ref)):k;
+  want=Math.min(want,cap);
+  const up=c.t<=RAMP?Infinity:6*dt, dn=20*dt;
+  c.cmd=want>c.cmd?Math.min(want,c.cmd+up):Math.max(want,c.cmd-dn);
+  return {cmd:c.cmd,capped:cap<k*0.95} }
 
 /* ---------- virtual gears for free ride (ERG follows physics) ---------- */
 const GEARS=Array.from({length:24},(_,i)=>2.2*Math.pow(10.2/2.2,i/23)); // metres per crank rev
@@ -326,25 +347,28 @@ function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on')
 let ac; function beep(f=880,ms=120){ try{ ac=ac||new AudioContext(); const o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=f; g.gain.value=.08; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+ms/1000) }catch(e){} }
 function tick(){
   const now=performance.now(); const dt=st.lastTick?Math.min(3,(now-st.lastTick)/1000):1; st.lastTick=now;
+  st.cadS+=(st.cad-st.cadS)*Math.min(1,dt*0.5);
   const outW=st.kw>0?toOut(st.kw):0; st.pw.push(outW); if(st.pw.length>3)st.pw.shift();
   if(st.running&&W){
     st.el+=dt; let s=stepAt(st.stepI);
     if(!st.override){ st.stepEl+=dt;
-      if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); st.ergPref=null; beep(1175,250); if(s&&!s.free)toast(ergOn(s)?'ERG '+targetOut(s,0)+' W':'Your gears · aim '+targetOut(s,0)+' W'); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
+      if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); st.ergPref=null; beep(1175,250); if(s&&!s.free)toast(ergOn(s)?'ERG '+targetOut(s,0)+' W':'Your gears · aim '+targetOut(s,0)+' W'+(s.cad?' at '+s.cad+' rpm':'')); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
       else if(s&&s.d-st.stepEl<=3.05&&s.d-st.stepEl>0)beep(660,80); }
     const tOut=st.override||st.freeMode||!s||s.free?null:targetOut(s,st.stepEl);
-    if(tOut!=null&&ergOn(s)){ let k=toKickr(tOut); // low-cadence guard: ERG at <35 rpm makes the pedals lock up
-      if(st.cad<35&&st.stepEl>3){ k=Math.min(k,Math.max(60,k*0.5)); if(!st.lowCad){st.lowCad=true;flash('Low cadence — eased off, spin back up')} } else st.lowCad=false;
-      setErg(k) }
-    else setSim(cfg.grade,cfg.gear);
+    if(tOut!=null&&ergOn(s)){ const k=toKickr(tOut);
+      if(!st.ec||st.ec.step!==st.stepI){ const from=Math.min(k,Math.max(k*0.5,st.kw||0)); st.ec={step:st.stepI,t:0,from,cmd:from} }
+      const r=ergStep(st.ec,k,st.cadS,torqueRef(s),dt);
+      if(r.capped&&st.stepEl>3){ if(!st.lowCad){st.lowCad=true;flash('Cadence low — ERG easing, spin back up')} } else if(!r.capped)st.lowCad=false;
+      setErg(r.cmd) }
+    else { st.ec=null; st.lowCad=false; setSim(cfg.grade,cfg.gear) }
     st.sumP=(st.sumP||0)+outW; st.nP=(st.nP||0)+1; const sk=st.override||st.freeMode?-1:st.stepI; if(st.iKey!==sk){st.iKey=sk;st.iSum=0;st.iN=0} st.iSum+=outW; st.iN++;
     if(st.rec.length%5===4)saveLive();
     st.rec.push([Math.round(st.el),tOut,Math.round(outW),st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI,Date.now(),st.spd||0]);
   }
-  if(!st.running&&st.cp)setSim(0,12);
+  if(!st.running){ st.ec=null; if(st.cp)setSim(0,12) }
   render();
 }
-function ergOn(s){ if(st.override||st.freeMode||!s||s.free)return false; if(st.ergPref!=null)return st.ergPref; return s.erg!=null?!!s.erg:!!s.work }
+function ergOn(s){ if(st.override||st.freeMode||!s||s.free)return false; if(st.ergPref!=null)return st.ergPref; if(s.erg!=null)return !!s.erg; if(s.work&&isLowCad(s))return lowCadMode()!=='off'; return !!s.work }
 function render(){
   const s=stepAt(st.stepI); const free=!ergOn(s); const wfree=st.override||st.freeMode||!s||!!s.free;
   const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0;
@@ -361,6 +385,7 @@ function render(){
   else{$('gk').textContent='Target adjust';$('gv').textContent=(st.bias>0?'+':'')+st.bias+' W';$('gs').textContent='gear '+cfg.gear+' for free ride'}
   $('el').textContent=fmt(st.el); $('els').textContent='of '+fmt(total());
   $('il').textContent=s&&!st.freeMode?fmt(s.d-st.stepEl):'–'; $('ils').textContent=s&&!st.freeMode?('step '+(st.stepI+1)+' of '+W.steps.length):'';
+  $('lctip').hidden=!(s&&!wfree&&isLowCad(s));
   $('slabel').textContent=W?(st.freeMode?'Done — free ride':s?s.label:''):'Pick a workout';
   const n=stepAt(st.stepI+1); $('snext').textContent=n&&!st.freeMode?'Next: '+n.label+(n.free?'':' · '+(Array.isArray(n.w)?n.w.join('→'):n.w+st.bias)+' W')+' · '+fmt(n.d):'';
   $('go').textContent=st.running?'Pause':(st.el?'Resume':'Start');
@@ -402,6 +427,7 @@ function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new 
     if(j.config){['offset','ftp','mass'].forEach(k=>{if(typeof j.config[k]==='number')cfg[k]=j.config[k]});
       LEARN.forEach(([k])=>{if(!cfg[k]&&typeof j.config[k]==='string')cfg[k]=j.config[k]});
       ['gear','cda','grade'].forEach(k=>{if(typeof j.config[k]==='number'&&!ls.get('touched.'+k,false))cfg[k]=j.config[k]});
+      if(typeof j.config.lowCadErg==='string'&&!ls.get('touched.lowCadErg',false))cfg.lowCadErg=j.config.lowCadErg;
       ls.set('cfg',cfg);loadSettings()}
     workouts=list.concat(BUILTIN); chip('cD',true); fillSelect(); showHist(); log('Plan: '+list.length+' planned workouts loaded');
   }catch(e){log('No plan file ('+e.message+') — built-in workouts only')}
@@ -449,9 +475,10 @@ function btFail(e){ log((e.name||'Error')+': '+e.message); if(/not permitted|alr
   if(e.name==='SecurityError'||e.name==='NotAllowedError'&&/policy|permission/i.test(e.message)) btWarn('This view blocks Bluetooth. Open https://yoepus.github.io/kickit/ in Chrome.') }
 function btWarn(t){$('btwarn').hidden=false;$('btwarn').textContent=t}
 if(!navigator.bluetooth)btWarn('Bluetooth isn’t available in this browser. Use Chrome on Android or Windows (not iPhone, not the Claude app’s built-in view).');
-function loadSettings(){ $('sOff').value=cfg.offset;$('sFtp').value=cfg.ftp;$('sMass').value=cfg.mass;$('sCda').value=cfg.cda;$('sGrade').value=cfg.grade;$('sGear').value=cfg.gear }
+function loadSettings(){ $('sOff').value=cfg.offset;$('sFtp').value=cfg.ftp;$('sMass').value=cfg.mass;$('sCda').value=cfg.cda;$('sGrade').value=cfg.grade;$('sGear').value=cfg.gear;$('sLc').value=lowCadMode() }
 loadSettings();
 [['sOff','offset'],['sFtp','ftp'],['sMass','mass'],['sCda','cda'],['sGrade','grade'],['sGear','gear']].forEach(([id,k])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){cfg[k]=k==='gear'?Math.max(1,Math.min(24,Math.round(v))):v;ls.set('cfg',cfg);ls.set('touched.'+k,true);st.lastSent=null;render()}}));
+$('sLc').addEventListener('change',e=>{cfg.lowCadErg=e.target.value;ls.set('cfg',cfg);ls.set('touched.lowCadErg',true);st.ergPref=null;st.lastSent=null;st.simKey=null;render()});
 $('bT').onclick=()=>pick('trainer'); $('bH').onclick=()=>pick('hr'); $('bC').onclick=()=>pick('click'); $('learn').onclick=learn;
 $('up').onclick=()=>shift(1); $('dn').onclick=()=>shift(-1); $('gup').onclick=()=>grade(1); $('gdn').onclick=()=>grade(-1);
 $('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running){setSim(0,12);saveLive()} try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
