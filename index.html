@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>kickit</title>
 <link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d0f0e">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -77,6 +79,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
     <div class="chips"><span class="chip" id="cT">Kickr</span><span class="chip" id="cC">Click</span><span class="chip" id="cH">HR</span><span class="chip" id="cD">Plan sync</span><span class="chip" id="cS">Strava</span></div>
   </div>
   <div id="btwarn" class="warn" hidden></div>
+  <div id="recon" class="warn" hidden><b id="recontxt"></b><div class="row" style="margin-top:8px"><button class="pri" id="reconall">Connect all</button></div></div>
   <div id="resume" class="warn" hidden><b id="rtxt"></b><div class="row" style="margin-top:8px"><button class="pri" id="rgo">Resume ride</button><button id="rend">End &amp; upload</button><button id="rdis">Discard</button></div></div>
 
   <div class="grid">
@@ -108,6 +111,8 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
     <button id="bT">Connect Kickr</button>
     <button id="bC">Connect Click</button>
     <button id="bH">Connect HR</button>
+    <button id="ball" class="pri">Connect all</button>
+    <button id="binst" hidden>Install kickit</button>
     <select id="wsel" aria-label="Workout"></select>
     <button id="frb">Free ride now</button>
     <button id="saveimg" class="pri" hidden>Save ride image</button>
@@ -218,8 +223,14 @@ const LBL={trainer:['bT','cT','Kickr'],click:['bC','cC','Click'],hr:['bH','cH','
 function status(role){ const [b,c,name]=LBL[role]; const devs=[...live[role]]; const on=devs.length>0;
   $(b).classList.toggle('paired',on); $(c).classList.toggle('on',on);
   $(b).textContent=on?('✓ '+name+(role==='click'&&devs.length>1?' ×'+devs.length:'')+' · '+(devs.map(d=>d.name).join(', ')||'')).slice(0,40):'Connect '+name }
-function watchDrop(dev,role,again){ dev.addEventListener('gattserverdisconnected',()=>{ live[role].delete(dev); status(role); log(LBL[role][2]+' disconnected — trying to reconnect'); retry(dev,again) }) }
-async function retry(dev,fn){ for(let i=0;i<6;i++){ await new Promise(r=>setTimeout(r,1500*(i+1))); try{ await fn(dev); return }catch(e){} } log((dev.name||'device')+' did not come back — tap its button') }
+/* a device that drops is retried forever (1.5 s, 3 s … then every 10 s) until it's back or forgotten; the ride holds while the Kickr is gone */
+const lost=new Map(); // device -> role
+function reconBanner(){ const names=[...lost.values()].map(r=>LBL[r][2]); $('recon').hidden=!names.length; if(names.length)$('recontxt').textContent='Reconnecting '+names.join(', ')+'…'+(st.running&&lost.size&&[...lost.values()].includes('trainer')?' Ride paused until the Kickr is back.':'') }
+function watchDrop(dev,role,again){ if(dev._kw)return; dev._kw=true; dev.addEventListener('gattserverdisconnected',()=>{ if(!roles[dev.id])return; live[role].delete(dev); status(role); if(role==='trainer'){st.cp=null;st.trainerLost=true} log(LBL[role][2]+' disconnected — reconnecting'); retry(dev,role,again) }) }
+async function retry(dev,role,fn){ if(lost.has(dev))return; lost.set(dev,role); reconBanner();
+  for(let i=0;lost.has(dev);i++){ await new Promise(r=>setTimeout(r,Math.min(10000,1500*(i+1)))); if(!lost.has(dev)||!roles[dev.id])break;
+    try{ await fn(dev); log((dev.name||LBL[role][2])+' back'); toast(LBL[role][2]+' reconnected'); break }catch(e){ if(i%6===5)log((dev.name||LBL[role][2])+' still away — retrying every 10 s') } }
+  lost.delete(dev); reconBanner() }
 
 async function pick(role){
   if(!navigator.bluetooth){toast('No Bluetooth in this browser');return}
@@ -227,11 +238,23 @@ async function pick(role){
   const opt={trainer:{filters:[{services:[FTMS]}],optionalServices:[FTMS]},
     click:{filters:[{namePrefix:'Zwift'},{services:[0xfc82]}],optionalServices:[ZS,0xfc82]},
     hr:{filters:[{services:[HRS]}]}}[role];
-  try{ const dev=await navigator.bluetooth.requestDevice(opt); await SETUP[role](dev); remember(dev,role); watchDrop(dev,role,SETUP[role]) }catch(e){btFail(e)}
+  try{ const dev=await navigator.bluetooth.requestDevice(opt); await SETUP[role](dev); remember(dev,role); watchDrop(dev,role,SETUP[role]); return true }catch(e){btFail(e); return false}
 }
+/* Connect all: opens the device list for the first device that isn't connected. Chrome needs a tap per list,
+   so if it refuses to chain, the button names the next device */
+async function connectAll(){ const order=['trainer','click','hr'].filter(r=>!live[r].size); if(!order.length){toast('All connected');return}
+  for(const r of order){ if(live[r].size)continue; const ok=await pick(r); if(!ok)break }
+  const left=['trainer','click','hr'].filter(r=>!live[r].size); $('ball').textContent=left.length?'Connect '+LBL[left[0]][2]:'Connect all' }
+function needConnect(){ const miss=['trainer','click','hr'].filter(r=>Object.values(roles).includes(r)&&!live[r].size); return miss }
+function askConnect(why){ const miss=needConnect(); if(!miss.length){$('recon').hidden=true;return} log(why); $('recon').hidden=false; $('recontxt').textContent='Tap Connect all to reconnect '+miss.map(r=>LBL[r][2]).join(', ')+' (one device list per tap).' }
 async function autoConnect(){
-  if(!navigator.bluetooth||!navigator.bluetooth.getDevices){ return }
-  let devs=[]; try{devs=await navigator.bluetooth.getDevices()}catch(e){return}
+  const known=Object.values(roles).length;
+  if(!navigator.bluetooth)return;
+  if(!navigator.bluetooth.getDevices){ askConnect('Auto-reconnect: this browser has no getDevices — tap Connect all'); return }
+  let devs=[]; try{devs=await navigator.bluetooth.getDevices()}catch(e){ askConnect('Auto-reconnect failed: '+e.message); return }
+  log('Auto-reconnect: Chrome allows '+devs.length+' device(s) for this site; kickit remembers '+known);
+  if(known&&!devs.some(d=>roles[d.id])){ askConnect('Chrome has dropped this site’s Bluetooth permissions — tap Connect all'); return }
+  setTimeout(()=>{ if(needConnect().length)askConnect('Some devices didn’t answer — tap Connect all') },20000);
   for(const dev of devs){ const role=roles[dev.id]; if(!role)continue;
     const go=async()=>{ try{ await SETUP[role](dev); watchDrop(dev,role,SETUP[role]); return true }catch(e){ return false } };
     log('Looking for '+(dev.name||role)+'…');
@@ -250,7 +273,7 @@ async function setupTrainer(dev){
   const cp=await svc.getCharacteristic(FCP); await cp.startNotifications(); cp.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; if(v.getUint8(0)===0x80&&v.getUint8(2)!==1){ log('Kickr refused op 0x'+v.getUint8(1).toString(16)+' result '+v.getUint8(2)); if(v.getUint8(1)===0x12&&!st.noCirc){st.noCirc=true;st.simKey=null;log('Gears will use grade steps instead')} }});
   st.trainer=dev; st.cp=cp; st.lastSent=null; st.mode=null; st.simKey=null;
   await cpw([0x00]); await cpw([0x07]);
-  live.trainer.clear(); live.trainer.add(dev); status('trainer'); log('Kickr connected: '+(dev.name||'trainer'));
+  live.trainer.clear(); live.trainer.add(dev); status('trainer'); log('Kickr connected: '+(dev.name||'trainer')); st.trainerLost=false; st.ec=null; if(!needConnect().length&&!lost.size)$('recon').hidden=true;
 }
 let cpBusy=Promise.resolve();
 function cpw(bytes){ if(!st.cp)return Promise.resolve(); cpBusy=cpBusy.then(()=>st.cp.writeValueWithResponse(new Uint8Array(bytes))).catch(e=>log('write failed: '+e.message)); return cpBusy }
@@ -279,7 +302,7 @@ function parseIBD(dv){
 async function setupHR(dev){
   const {svc}=await gconn(dev,HRS); const c=await svc.getCharacteristic(HRM);
   await c.startNotifications(); c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;st.hr=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1);st.hrAt=Date.now();st.hrSrc=dev.name||'strap';if(!st.hrN++)log('HR data flowing: '+st.hr+' bpm')});
-  live.hr.clear(); live.hr.add(dev); status('hr'); log('HR: '+(dev.name||'strap')); st.hrN=0; setTimeout(()=>{ if(!st.hrN&&live.hr.has(dev))log('HR connected but sending no readings — sensor not reading (skin contact / light off) or busy with another app') },10000);
+  live.hr.clear(); live.hr.add(dev); status('hr'); if(!needConnect().length&&!lost.size)$('recon').hidden=true; log('HR: '+(dev.name||'strap')); st.hrN=0; setTimeout(()=>{ if(!st.hrN&&live.hr.has(dev))log('HR connected but sending no readings — sensor not reading (skin contact / light off) or busy with another app') },10000);
 }
 
 /* ---------- Zwift Click (v1/v2): plain RideOn handshake, buttons learned ---------- */
@@ -289,7 +312,7 @@ async function setupClick(dev){
   const a=await svc.getCharacteristic(ZA); await a.startNotifications(); a.addEventListener('characteristicvaluechanged',e=>onClick(dev,e.target.value));
   try{const tx=await svc.getCharacteristic(ZTX); await tx.startNotifications(); tx.addEventListener('characteristicvaluechanged',e=>log('Click says: '+hex(e.target.value)))}catch(e){}
   const rx=await svc.getCharacteristic(ZRX); const hi=new TextEncoder().encode('RideOn'); try{await rx.writeValueWithResponse(hi)}catch(e){await rx.writeValueWithoutResponse(hi)}
-  live.click.add(dev); status('click'); log('Click connected: '+(dev.name||'')+' — tap Connect Click again for the second unit');
+  live.click.add(dev); status('click'); if(!needConnect().length&&!lost.size)$('recon').hidden=true; log('Click connected: '+(dev.name||'')+' — tap Connect Click again for the second unit');
   if(!cfg.clickUp){$('dset').open=true; $('learnmsg').textContent='Press "Teach Click buttons" once so the app learns which button is which.'}
 }
 const SETUP={trainer:setupTrainer,click:setupClick,hr:setupHR};
@@ -349,7 +372,8 @@ function tick(){
   const now=performance.now(); const dt=st.lastTick?Math.min(3,(now-st.lastTick)/1000):1; st.lastTick=now;
   st.cadS+=(st.cad-st.cadS)*Math.min(1,dt*0.5);
   const outW=st.kw>0?toOut(st.kw):0; st.pw.push(outW); if(st.pw.length>3)st.pw.shift();
-  if(st.running&&W){
+  const held=st.running&&st.trainerLost;
+  if(st.running&&W&&!held){
     st.el+=dt; let s=stepAt(st.stepI);
     if(!st.override){ st.stepEl+=dt;
       if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); st.ergPref=null; beep(1175,250); if(s&&!s.free)toast(ergOn(s)?'ERG '+targetOut(s,0)+' W':'Your gears · aim '+targetOut(s,0)+' W'+(s.cad?' at '+s.cad+' rpm':'')); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
@@ -365,7 +389,7 @@ function tick(){
     if(st.rec.length%5===4)saveLive();
     st.rec.push([Math.round(st.el),tOut,Math.round(outW),st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI,Date.now(),st.spd||0]);
   }
-  if(!st.running){ st.ec=null; if(st.cp)setSim(0,12) }
+  if(!st.running||held){ st.ec=null; if(st.cp)setSim(0,12) }
   render();
 }
 function ergOn(s){ if(st.override||st.freeMode||!s||s.free)return false; if(st.ergPref!=null)return st.ergPref; if(s.erg!=null)return !!s.erg; if(s.work&&isLowCad(s))return lowCadMode()!=='off'; return !!s.work }
@@ -479,6 +503,10 @@ function loadSettings(){ $('sOff').value=cfg.offset;$('sFtp').value=cfg.ftp;$('s
 loadSettings();
 [['sOff','offset'],['sFtp','ftp'],['sMass','mass'],['sCda','cda'],['sGrade','grade'],['sGear','gear']].forEach(([id,k])=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){cfg[k]=k==='gear'?Math.max(1,Math.min(24,Math.round(v))):v;ls.set('cfg',cfg);ls.set('touched.'+k,true);st.lastSent=null;render()}}));
 $('sLc').addEventListener('change',e=>{cfg.lowCadErg=e.target.value;ls.set('cfg',cfg);ls.set('touched.lowCadErg',true);st.ergPref=null;st.lastSent=null;st.simKey=null;render()});
+$('ball').onclick=connectAll; $('reconall').onclick=connectAll;
+let instEv=null; addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('binst').hidden=false});
+$('binst').onclick=async()=>{ if(!instEv)return; instEv.prompt(); const r=await instEv.userChoice; log('Install: '+r.outcome); instEv=null; $('binst').hidden=true };
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(e=>log('Service worker: '+e.message));
 $('bT').onclick=()=>pick('trainer'); $('bH').onclick=()=>pick('hr'); $('bC').onclick=()=>pick('click'); $('learn').onclick=learn;
 $('up').onclick=()=>shift(1); $('dn').onclick=()=>shift(-1); $('gup').onclick=()=>grade(1); $('gdn').onclick=()=>grade(-1);
 $('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running){setSim(0,12);saveLive()} try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
@@ -489,6 +517,7 @@ $('forget').onclick=async()=>{ const b=$('forget'); if(!b.classList.contains('ar
   try{ cpw([0x01]) }catch(e){}
   for(const role of ['trainer','click','hr'])for(const d of [...live[role]]){ try{d.gatt.disconnect()}catch(e){} }
   try{ for(const d of await navigator.bluetooth.getDevices()){ try{await d.forget()}catch(e){} } }catch(e){}
+  lost.clear(); reconBanner();
   for(const k in roles)delete roles[k]; ls.set('roles',roles); ['trainer','click','hr'].forEach(r=>{live[r].clear();status(r)}); st.cp=null;
   toast('Devices forgotten on this browser'); log('All devices forgotten') };
 /* ---------- ride summary image (for Strava photos) ---------- */

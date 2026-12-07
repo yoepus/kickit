@@ -22,7 +22,7 @@ It's freely available: anyone can use it, fork it, and change or extend it howev
 - **Smoother ERG.** Each ERG step ramps in over 10 s from what you're riding. If cadence falls below the step's band (5 rpm below it in normal ERG), the target eases off in proportion and comes back at up to 6 W/s as you spin back up — no more hard halving at 35 rpm.
 - **Free ride at any time.** "Free ride now" pauses the workout clock mid-interval, and "Back to workout" resumes it. After the last interval the app stays in free ride until you press Finish.
 - **Heart rate** from any Bluetooth strap (Polar Verity Sense, Polar H10), or from the Kickr if it relays one.
-- **Remembers devices.** After the first pairing it reconnects the Kickr, Clicks and HR on load. The buttons turn green when paired.
+- **Remembers devices.** After the first pairing it reconnects the Kickr, Clicks and HR on load where Chrome allows it, and otherwise offers **Connect all**. The buttons turn green when paired. It can be installed as an app (PWA).
 - **Last 5 sessions** listed on the page, stored in the browser.
 - **Big-number screen** built for riding: power vs target (green = within 4 %, amber = high, blue = low), interval countdown with beeps, cadence vs target range, HR as % of max, and the workout profile.
 
@@ -73,7 +73,8 @@ My workouts are written for my own training plan and pushed here. Replace them w
 ## Troubleshooting
 
 - **A button won't go green:** close Zwift and the Wahoo app, because the Kickr allows only a few Bluetooth connections. Press a Click button to wake it.
-- **Devices don't reconnect on reload:** enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
+- **Devices don't reconnect on reload:** Chrome sometimes drops a site's Bluetooth permissions between sessions (the old `web-bluetooth-new-permissions-backend` flag no longer exists). kickit now says so in the Connection log and shows a **Connect all** banner: each tap opens the device list for the next device that isn't connected. Things that make Chrome forget: "Delete site data when all windows close" being on, clearing browsing data, or pressing **Forget all devices**. You can see what Chrome still allows at `chrome://settings/content/bluetoothDevices`. Installing kickit as an app (**Install kickit** button, or Chrome menu → Install) may keep permissions better.
+- **A device drops mid-ride:** kickit keeps retrying (every 10 s at most) with a "Reconnecting…" banner, and if it's the Kickr, the workout clock and recording hold until it's back, then resume the same step.
 - **ERG feels far harder than the watts at low cadence:** ride the big chainring (with a cassette, a middle cog ~17 t) so the flywheel spins faster and the trainer reacts less, or leave low-cadence steps on your gears (the default).
 - **Click presses do nothing:** Settings → Teach Click buttons, then press + and −. If that fails, copy the Connection log.
 - **Closed the tab or the phone killed the page mid-ride?** The ride is saved in the browser every 5 seconds. Reopen kickit and an **Unfinished ride** banner offers **Resume**, **End & upload** or **Discard** (kept for 12 hours).
