@@ -34,7 +34,9 @@ button:disabled{opacity:.45;cursor:default}
 .m .k{font:700 clamp(18px,3.2vw,24px)/1.1 'Barlow Condensed',sans-serif;color:var(--ink);opacity:.85}
 .m .v{font:700 clamp(34px,7vw,56px)/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .m .s{font-size:15px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.m.big{grid-column:span 2}.m.big .v{font-size:clamp(56px,13vw,104px)}
+.m.big{grid-column:span 2;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:start}.m.big>.k,.m.big>.v,.m.big>.s{grid-column:1}
+.side{grid-column:2;grid-row:1/span 3;display:flex;flex-direction:column;gap:6px;align-self:center}.side:empty{display:none}
+.mini{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px 10px 6px;min-width:5.2em;text-align:right}.mini .mk{font-size:14px;color:var(--mute);white-space:nowrap}.mini .mv{font:700 clamp(28px,7vw,44px)/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}.m.big .v{font-size:clamp(56px,13vw,104px)}
 .v.ok{color:var(--ok)}.v.hi{color:var(--hi)}.v.lo{color:var(--lo)}
 .step{margin-top:10px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
 .step b{font:700 24px/1.1 'Barlow Condensed',sans-serif}
@@ -82,8 +84,8 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
   <div id="resume" class="warn" hidden><b id="rtxt"></b><div class="row" style="margin-top:8px"><button class="pri" id="rgo">Resume ride</button><button id="rend">End &amp; upload</button><button id="rdis">Discard</button></div></div>
 
   <div class="grid">
-    <div class="m big"><div class="k">Power 3s</div><div class="v" id="pw">–</div><div class="s" id="pws">Kickr reads – W</div></div>
-    <div class="m big"><div class="k" id="tgk">Target</div><div class="v" id="tg">–</div><div class="s" id="tgs">–</div></div>
+    <div class="m big"><div class="k">Power 3s</div><div class="v" id="pw">–</div><div class="s" id="pws"></div><div class="side" id="pwx"></div></div>
+    <div class="m big"><div class="k" id="tgk">Target</div><div class="v" id="tg">–</div><div class="s" id="tgs"></div><div class="side" id="tgx"></div></div>
     <div class="m"><div class="k">Left</div><div class="v" id="il">–</div><div class="s" id="ils">–</div></div>
     <div class="m"><div class="k" id="cdk">Cad</div><div class="v" id="cd">–</div><div class="s" id="cds">rpm</div></div>
     <div class="m"><div class="k">HR</div><div class="v" id="hr">–</div><div class="s" id="hrs">bpm</div></div>
@@ -427,6 +429,7 @@ function tick(){
 }
 function ergOn(s){ if(st.override||st.freeMode||!s||s.free)return false; if(st.ergPref!=null)return st.ergPref; if(s.erg!=null)return !!s.erg; if(s.work&&isLowCad(s))return lowCadMode()!=='off'; return !!s.work }
 const NOTE0=document.getElementById('shiftnote').textContent;
+function side(id,items){ const el=$(id); const html=items.filter(Boolean).map(([k,v])=>'<div class="mini"><div class="mk">'+k+'</div><div class="mv">'+v+'</div></div>').join(''); if(el._h!==html){el._h=html;el.innerHTML=html} }
 function render(){
   const s=stepAt(st.stepI); const free=!ergOn(s); const wfree=st.override||st.freeMode||!s||!!s.free;
   const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0;
@@ -454,6 +457,13 @@ function render(){
   $('slabel').textContent=W?(st.freeMode?'Done — free ride':s?s.label:''):'Pick a workout';
   const n=stepAt(st.stepI+1); $('snext').textContent=n&&!st.freeMode?'Next: '+n.label+(n.free?'':' · '+(Array.isArray(n.w)?n.w.join('→'):n.w+st.bias)+' W')+' · '+fmt(n.d):'';
   $('go').textContent=st.running?'Pause':(st.el?'Resume':'Start');
+  /* small number tiles beside the big ones; the grey line below is only for flashes */
+  const iAvg=st.iN?Math.round(st.iSum/st.iN):null, sAvg=st.nP?Math.round(st.sumP/st.nP):null, band=s&&s.cad&&!wfree?s.cad:null;
+  if(ski){ side('pwx',[['Split',Date.now()-st.ski.at<6000?fmtPace(st.ski.pace):'–'],['Avg split',fmtPace(avgSplit)]]);
+    side('tgx',[['Target',tOut?fmtPace(wToPace(tOut)):'–'],band&&['spm',band],!band&&st.bias&&['Adjust',(st.bias>0?'+':'')+st.bias]]) }
+  else { side('pwx',[['Interval',iAvg!=null?iAvg:'–'],['Session',sAvg!=null?sAvg:'–']]);
+    side('tgx',[band&&['rpm',band],free?['Gear',cfg.gear+(cfg.grade?' · '+cfg.grade+'%':'')]:['Adjust',(st.bias>0?'+':'')+st.bias]]) }
+  if(Date.now()>flashUntil)$('tgs').textContent=''; $('pws').textContent='';
   reconBanner(); drawProfile();
 }
 function drawProfile(){
