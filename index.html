@@ -76,7 +76,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
 <div class="wrap">
   <div class="top">
     <div class="brand"><img src="icon.png" alt="kickit"><h1 id="wname">Kickr Workout Controller</h1></div>
-    <div class="chips"><span class="chip" id="cT">Kickr</span><span class="chip" id="cC">Click</span><span class="chip" id="cH">HR</span><span class="chip" id="cD">Plan sync</span><span class="chip" id="cS">Strava</span></div>
+    <div class="chips"><span class="chip" id="cT">Kickr</span><span class="chip" id="cC">Click</span><span class="chip" id="cE">SkiErg</span><span class="chip" id="cH">HR</span><span class="chip" id="cD">Plan sync</span><span class="chip" id="cS">Strava</span></div>
   </div>
   <div id="btwarn" class="warn" hidden></div>
   <div id="recon" class="warn" hidden><b id="recontxt"></b><div class="row" style="margin-top:8px"><button class="pri" id="reconall">Connect all</button></div></div>
@@ -86,7 +86,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
     <div class="m big"><div class="k">Power 3s</div><div class="v" id="pw">–</div><div class="s" id="pws">Kickr reads – W</div></div>
     <div class="m big"><div class="k" id="tgk">Target</div><div class="v" id="tg">–</div><div class="s" id="tgs">–</div></div>
     <div class="m"><div class="k">Left</div><div class="v" id="il">–</div><div class="s" id="ils">–</div></div>
-    <div class="m"><div class="k">Cad</div><div class="v" id="cd">–</div><div class="s" id="cds">rpm</div></div>
+    <div class="m"><div class="k" id="cdk">Cad</div><div class="v" id="cd">–</div><div class="s" id="cds">rpm</div></div>
     <div class="m"><div class="k">HR</div><div class="v" id="hr">–</div><div class="s" id="hrs">bpm</div></div>
     <div class="m"><div class="k">Time</div><div class="v" id="el">0:00</div><div class="s" id="els">of –</div></div>
   </div>
@@ -110,6 +110,7 @@ button.ovr{background:var(--lo);color:#0d0f0e;border-color:var(--lo)}
   <div class="row">
     <button id="bT">Connect Kickr</button>
     <button id="bC">Connect Click</button>
+    <button id="bE">Connect SkiErg</button>
     <button id="bH">Connect HR</button>
     <button id="ball" class="pri">Connect all</button>
     <button id="binst" hidden>Install kickit</button>
@@ -183,7 +184,7 @@ const BUILTIN=[
 let workouts=BUILTIN.slice(), W=null;
 
 /* ---------- state ---------- */
-const st={trainer:null,cp:null,running:false,el:0,stepI:0,stepEl:0,bias:0,pw:[],kw:0,cad:0,spd:0,hr:0,lastSent:null,rec:[],freeMode:false,startedAt:null,lastTick:0,cadS:0,ec:null};
+const st={trainer:null,cp:null,running:false,el:0,stepI:0,stepEl:0,bias:0,pw:[],kw:0,cad:0,spd:0,hr:0,lastSent:null,rec:[],freeMode:false,startedAt:null,lastTick:0,cadS:0,ec:null,ski:{w:0,wAt:0,spm:0,spd:0,pace:0,dist:0,at:0}};
 
 function stepAt(i){return W&&W.steps[i]}
 function targetOut(s,t){ if(!s||s.free)return null; let w=Array.isArray(s.w)?s.w[0]+(s.w[1]-s.w[0])*Math.min(1,t/s.d):s.w; w+=st.bias; return Math.max(40,Math.round(w))}
@@ -191,13 +192,22 @@ const toKickr=w=>Math.round(w*(1-cfg.offset/100));
 const toOut=k=>k/(1-cfg.offset/100);
 const total=()=>W?W.steps.reduce((a,s)=>a+s.d,0):0;
 
+/* ---------- Concept2 SkiErg (PM5): read-only, power and pace come from the monitor ---------- */
+const isSki=()=>!!(W&&W.sport==='skierg');
+const roleList=()=>isSki()?['erg','hr']:['trainer','click','hr'];
+const C2=n=>'ce06'+n+'-43e5-11e4-916c-0800200c9a66';
+/* Concept2's own conversion: watts = 2.80 / (seconds per metre)^3 */
+const paceToW=p=>{ const sec=typeof p==='number'?p:String(p).split(':').reduce((a,x)=>a*60+Number(x),0); return Math.round(2.8/Math.pow(sec/500,3)) };
+const wToPace=w=>w>0?500*Math.cbrt(2.8/w):0;
+const fmtPace=sec=>sec>0&&sec<600?Math.floor(sec/60)+':'+String(Math.round(sec%60)).padStart(2,'0'):'–';
+
 /* ---------- low cadence and ERG smoothing ---------- */
 /* ERG holds watts, so torque rises as cadence falls and the pedals can spiral to a stall.
    Steps with a cadence target below LOWCAD rpm default to your gears (cfg.lowCadErg 'off'),
    or run ERG with a torque cap at the bottom of the band ('soft'), or 5 rpm below it ('on'). */
 const LOWCAD=75, RAMP=10;
 function cadBand(s){ if(!s||!s.cad)return null; const [lo,hi]=String(s.cad).split(/[–-]/).map(Number); return isNaN(lo)?null:{lo,hi:hi||lo} }
-function isLowCad(s){ const b=cadBand(s); return !!(b&&b.lo<LOWCAD) }
+function isLowCad(s){ if(isSki())return false; const b=cadBand(s); return !!(b&&b.lo<LOWCAD) }
 function lowCadMode(){ const m=(W&&W.lowCadErg)||cfg.lowCadErg; return ['off','soft','on'].includes(m)?m:'off' }
 function torqueRef(s){ const b=cadBand(s); if(!b)return 55; return isLowCad(s)&&lowCadMode()!=='on'?b.lo:b.lo-5 }
 /* one ERG command per second: ramp in over RAMP s from what you're riding, hold torque
@@ -218,15 +228,15 @@ function freePower(){ const c=st.cad; if(c<20)return 0; const v=c/60*GEARS[cfg.g
 /* ---------- device memory ---------- */
 const roles=ls.get('roles',{}); // deviceId -> 'trainer'|'click'|'hr'
 const remember=(dev,role)=>{roles[dev.id]=role;ls.set('roles',roles);const n=ls.get('names',{});n[role]=n[role]||[];if(!n[role].includes(dev.name))n[role].push(dev.name);ls.set('names',n)};
-const live={trainer:new Set(),click:new Set(),hr:new Set()};
-const LBL={trainer:['bT','cT','Kickr'],click:['bC','cC','Click'],hr:['bH','cH','HR']};
+const live={trainer:new Set(),click:new Set(),hr:new Set(),erg:new Set()};
+const LBL={trainer:['bT','cT','Kickr'],click:['bC','cC','Click'],hr:['bH','cH','HR'],erg:['bE','cE','SkiErg']};
 function status(role){ const [b,c,name]=LBL[role]; const devs=[...live[role]]; const on=devs.length>0;
   $(b).classList.toggle('paired',on); $(c).classList.toggle('on',on);
   $(b).textContent=on?('✓ '+name+(role==='click'&&devs.length>1?' ×'+devs.length:'')+' · '+(devs.map(d=>d.name).join(', ')||'')).slice(0,40):'Connect '+name }
 /* a device that drops is retried forever (1.5 s, 3 s … then every 10 s) until it's back or forgotten; the ride holds while the Kickr is gone */
 const lost=new Map(); // device -> role
-function reconBanner(){ const names=[...lost.values()].map(r=>LBL[r][2]); $('recon').hidden=!names.length; if(names.length)$('recontxt').textContent='Reconnecting '+names.join(', ')+'…'+(st.running&&lost.size&&[...lost.values()].includes('trainer')?' Ride paused until the Kickr is back.':'') }
-function watchDrop(dev,role,again){ if(dev._kw)return; dev._kw=true; dev.addEventListener('gattserverdisconnected',()=>{ if(!roles[dev.id])return; live[role].delete(dev); status(role); if(role==='trainer'){st.cp=null;st.trainerLost=true} log(LBL[role][2]+' disconnected — reconnecting'); retry(dev,role,again) }) }
+function reconBanner(){ const names=[...lost.values()].map(r=>LBL[r][2]); $('recon').hidden=!names.length; if(names.length)$('recontxt').textContent='Reconnecting '+names.join(', ')+'…'+(st.running&&[...lost.values()].includes(isSki()?'erg':'trainer')?' Workout paused until it’s back.':'') }
+function watchDrop(dev,role,again){ if(dev._kw)return; dev._kw=true; dev.addEventListener('gattserverdisconnected',()=>{ if(!roles[dev.id])return; live[role].delete(dev); status(role); if(role==='trainer'){st.cp=null;st.trainerLost=true} if(role==='erg')st.ergLost=true; log(LBL[role][2]+' disconnected — reconnecting'); retry(dev,role,again) }) }
 async function retry(dev,role,fn){ if(lost.has(dev))return; lost.set(dev,role); reconBanner();
   for(let i=0;lost.has(dev);i++){ await new Promise(r=>setTimeout(r,Math.min(10000,1500*(i+1)))); if(!lost.has(dev)||!roles[dev.id])break;
     try{ await fn(dev); log((dev.name||LBL[role][2])+' back'); toast(LBL[role][2]+' reconnected'); break }catch(e){ if(i%6===5)log((dev.name||LBL[role][2])+' still away — retrying every 10 s') } }
@@ -237,15 +247,16 @@ async function pick(role){
   log('Opening device list for '+LBL[role][2]+'…');
   const opt={trainer:{filters:[{services:[FTMS]}],optionalServices:[FTMS]},
     click:{filters:[{namePrefix:'Zwift'},{services:[0xfc82]}],optionalServices:[ZS,0xfc82]},
-    hr:{filters:[{services:[HRS]}]}}[role];
+    hr:{filters:[{services:[HRS]}]},
+    erg:{filters:[{services:[C2('0000')]},{namePrefix:'PM5'}],optionalServices:[C2('0010'),C2('0020'),C2('0030')]}}[role];
   try{ const dev=await navigator.bluetooth.requestDevice(opt); await SETUP[role](dev); remember(dev,role); watchDrop(dev,role,SETUP[role]); return true }catch(e){btFail(e); return false}
 }
 /* Connect all: opens the device list for the first device that isn't connected. Chrome needs a tap per list,
    so if it refuses to chain, the button names the next device */
-async function connectAll(){ const order=['trainer','click','hr'].filter(r=>!live[r].size); if(!order.length){toast('All connected');return}
+async function connectAll(){ const order=roleList().filter(r=>!live[r].size); if(!order.length){toast('All connected');return}
   for(const r of order){ if(live[r].size)continue; const ok=await pick(r); if(!ok)break }
-  const left=['trainer','click','hr'].filter(r=>!live[r].size); $('ball').textContent=left.length?'Connect '+LBL[left[0]][2]:'Connect all' }
-function needConnect(){ const miss=['trainer','click','hr'].filter(r=>Object.values(roles).includes(r)&&!live[r].size); return miss }
+  const left=roleList().filter(r=>!live[r].size); $('ball').textContent=left.length?'Connect '+LBL[left[0]][2]:'Connect all' }
+function needConnect(){ const miss=roleList().filter(r=>Object.values(roles).includes(r)&&!live[r].size); return miss }
 function askConnect(why){ const miss=needConnect(); if(!miss.length){$('recon').hidden=true;return} log(why); $('recon').hidden=false; $('recontxt').textContent='Tap Connect all to reconnect '+miss.map(r=>LBL[r][2]).join(', ')+' (one device list per tap).' }
 async function autoConnect(){
   const known=Object.values(roles).length;
@@ -315,7 +326,21 @@ async function setupClick(dev){
   live.click.add(dev); status('click'); if(!needConnect().length&&!lost.size)$('recon').hidden=true; log('Click connected: '+(dev.name||'')+' — tap Connect Click again for the second unit');
   if(!cfg.clickUp){$('dset').open=true; $('learnmsg').textContent='Press "Teach Click buttons" once so the app learns which button is which.'}
 }
-const SETUP={trainer:setupTrainer,click:setupClick,hr:setupHR};
+/* PM5: everything arrives multiplexed on 0x0080 (first byte = which message); older firmware falls back to the single characteristics */
+const u16=(dv,i)=>dv.getUint8(i)|dv.getUint8(i+1)<<8, u24=(dv,i)=>u16(dv,i)|dv.getUint8(i+2)<<16;
+function pm5(id,dv,o){ const k=st.ski; k.at=Date.now();
+  if(id===0x32&&dv.byteLength>=o+9){ k.spd=u16(dv,o+3)*0.001*3.6; k.spm=dv.getUint8(o+5); k.pace=u16(dv,o+7)*0.01;
+    const h=dv.getUint8(o+6); if(h>0&&h<255&&!live.hr.size){st.hr=h;st.hrAt=Date.now();st.hrSrc='via PM5'} }
+  else if(id===0x36&&dv.byteLength>=o+5){ k.w=u16(dv,o+3); k.wAt=Date.now() }
+  else if(id===0x31&&dv.byteLength>=o+6){ k.dist=u24(dv,o+3)*0.1 } }
+async function setupErg(dev){
+  const {svc}=await gconn(dev,C2('0030'));
+  try{ const m=await svc.getCharacteristic(C2('0080')); await m.startNotifications(); m.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; pm5(v.getUint8(0),v,1)}) }
+  catch(e){ for(const [n,id] of [['0031',0x31],['0032',0x32],['0036',0x36]]){ const c=await svc.getCharacteristic(C2(n)); await c.startNotifications(); c.addEventListener('characteristicvaluechanged',ev=>pm5(id,ev.target.value,0)) } }
+  st.ergLost=false; live.erg.clear(); live.erg.add(dev); status('erg'); log('SkiErg connected: '+(dev.name||'PM5')+' — start skiing; power and pace come from the monitor');
+  if(!needConnect().length&&!lost.size)$('recon').hidden=true;
+}
+const SETUP={trainer:setupTrainer,click:setupClick,hr:setupHR,erg:setupErg};
 const hex=dv=>[...new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength)].map(b=>b.toString(16).padStart(2,'0')).join('');
 function onClick(dev,dv){
   const h=hex(dv); const key=dev.id; const prev=clickLast.get(key); clickLast.set(key,h);
@@ -359,7 +384,7 @@ function grade(dir){ cfg.grade=Math.max(-5,Math.min(15,Math.round((cfg.grade+dir
   const s=stepAt(st.stepI); flash('Grade '+cfg.grade+' %'+(ergOn(s)?' — applies when ERG is off':'')); render() }
 function shift(dir){
   const b=$(dir>0?'up':'dn'); b.classList.add('hit'); $('gv').parentNode.classList.add('hit'); clearTimeout(b._t); b._t=setTimeout(()=>{b.classList.remove('hit');$('gv').parentNode.classList.remove('hit')},1000);
-  if(!ergOn(stepAt(st.stepI))){ cfg.gear=Math.max(1,Math.min(24,cfg.gear+dir)); $('sGear').value=cfg.gear; ls.set('cfg',cfg); flash('Gear '+cfg.gear) }
+  if(!isSki()&&!ergOn(stepAt(st.stepI))){ cfg.gear=Math.max(1,Math.min(24,cfg.gear+dir)); $('sGear').value=cfg.gear; ls.set('cfg',cfg); flash('Gear '+cfg.gear) }
   else { st.bias+=5*dir; flash('Target '+(st.bias>=0?'+':'')+st.bias+' W') }
   render();
 }
@@ -370,16 +395,19 @@ function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on')
 let ac; function beep(f=880,ms=120){ try{ ac=ac||new AudioContext(); const o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=f; g.gain.value=.08; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+ms/1000) }catch(e){} }
 function tick(){
   const now=performance.now(); const dt=st.lastTick?Math.min(3,(now-st.lastTick)/1000):1; st.lastTick=now;
+  const ski=isSki(), skiOn=Date.now()-st.ski.at<6000;
+  if(ski){ st.cad=skiOn?st.ski.spm:0; st.spd=skiOn?st.ski.spd:0 }
   st.cadS+=(st.cad-st.cadS)*Math.min(1,dt*0.5);
-  const outW=st.kw>0?toOut(st.kw):0; st.pw.push(outW); if(st.pw.length>3)st.pw.shift();
-  const held=st.running&&st.trainerLost;
+  const outW=ski?(Date.now()-st.ski.wAt<6000?st.ski.w:0):(st.kw>0?toOut(st.kw):0); st.pw.push(outW); if(st.pw.length>3)st.pw.shift();
+  const held=st.running&&(ski?st.ergLost:st.trainerLost);
   if(st.running&&W&&!held){
     st.el+=dt; let s=stepAt(st.stepI);
     if(!st.override){ st.stepEl+=dt;
       if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); st.ergPref=null; beep(1175,250); if(s&&!s.free)toast(ergOn(s)?'ERG '+targetOut(s,0)+' W':'Your gears · aim '+targetOut(s,0)+' W'+(s.cad?' at '+s.cad+' rpm':'')); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
       else if(s&&s.d-st.stepEl<=3.05&&s.d-st.stepEl>0)beep(660,80); }
     const tOut=st.override||st.freeMode||!s||s.free?null:targetOut(s,st.stepEl);
-    if(tOut!=null&&ergOn(s)){ const k=toKickr(tOut);
+    if(ski){ st.ec=null }
+    else if(tOut!=null&&ergOn(s)){ const k=toKickr(tOut);
       if(!st.ec||st.ec.step!==st.stepI){ const from=Math.min(k,Math.max(k*0.5,st.kw||0)); st.ec={step:st.stepI,t:0,from,cmd:from} }
       const r=ergStep(st.ec,k,st.cadS,torqueRef(s),dt);
       if(r.capped&&st.stepEl>3){ if(!st.lowCad){st.lowCad=true;flash('Cadence low — ERG easing, spin back up')} } else if(!r.capped)st.lowCad=false;
@@ -387,7 +415,7 @@ function tick(){
     else { st.ec=null; st.lowCad=false; setSim(cfg.grade,cfg.gear) }
     st.sumP=(st.sumP||0)+outW; st.nP=(st.nP||0)+1; const sk=st.override||st.freeMode?-1:st.stepI; if(st.iKey!==sk){st.iKey=sk;st.iSum=0;st.iN=0} st.iSum+=outW; st.iN++;
     if(st.rec.length%5===4)saveLive();
-    st.rec.push([Math.round(st.el),tOut,Math.round(outW),st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI,Date.now(),st.spd||0]);
+    st.rec.push([Math.round(st.el),tOut,Math.round(outW),ski?st.ski.w:st.kw,Math.round(st.cad),st.hr||null,cfg.gear,st.bias,st.override||st.freeMode?-1:st.stepI,Date.now(),st.spd||0]);
   }
   if(!st.running||held){ st.ec=null; if(st.cp)setSim(0,12) }
   render();
@@ -401,11 +429,14 @@ function render(){
   const d=p3&&tOut?p3-tOut:0; $('pw').className='v '+(!p3||!tOut?'':Math.abs(d)<=tOut*0.04?'ok':d>0?'hi':'lo');
   $('tg').textContent=tOut?tOut:'–'; $('tgk').textContent=free&&tOut?'Aim':'Target'; $('erg').textContent=free?'ERG off':'ERG on'; $('erg').classList.toggle('ergon',!free); $('erg').disabled=wfree;
   if(Date.now()>flashUntil)$('tgs').textContent=free?('Your gears · gear '+cfg.gear+' · '+cfg.grade+' %'+(s&&s.cad&&!wfree?' · '+s.cad+' rpm':'')):(s.cad?('Cadence '+s.cad+' rpm'):'Any cadence')+(st.bias?' · adjust '+(st.bias>0?'+':'')+st.bias+' W':'');
+  const ski=isSki(); $('cdk').textContent=ski?'Strokes':'Cad'; $('cds').textContent=ski?'spm':'rpm'; $('erg').disabled=wfree||ski; if(ski){$('erg').textContent='No ERG';$('tgk').textContent=tOut?'Aim':'Target'}
+  if(ski&&Date.now()>flashUntil)$('tgs').textContent=(tOut?fmtPace(wToPace(tOut))+' /500 m':'Any pace')+(s&&s.cad&&!wfree?' · '+s.cad+' spm':'')+(st.bias?' · adjust '+(st.bias>0?'+':'')+st.bias+' W':'');
   $('cd').textContent=st.cad?Math.round(st.cad):'–';
   if(s&&s.cad&&st.cad){const [lo,hi]=s.cad.split('–').map(Number);$('cd').className='v '+(st.cad<lo-2?'lo':st.cad>(hi||lo)+2?'hi':'ok')}else $('cd').className='v';
   const hrOk=st.hr&&Date.now()-(st.hrAt||0)<8000; $('hr').textContent=hrOk?st.hr:'–'; $('hrs').textContent=hrOk?Math.round(st.hr/187*100)+' % max':(st.hr?'signal lost':'bpm');
   $('gval').textContent=(cfg.grade>0?'+':'')+cfg.grade+' %';
-  if(free){$('gk').textContent='Gear';$('gv').textContent=cfg.gear;$('gs').textContent='of 24 · '+GEARS[cfg.gear-1].toFixed(1)+' m/rev'}
+  if(ski){$('gk').textContent='Pace /500 m';$('gv').textContent=Date.now()-st.ski.at<6000?fmtPace(st.ski.pace):'–';$('gs').textContent=tOut?'target '+fmtPace(wToPace(tOut)):(st.ski.dist?Math.round(st.ski.dist)+' m':'')}
+  else if(free){$('gk').textContent='Gear';$('gv').textContent=cfg.gear;$('gs').textContent='of 24 · '+GEARS[cfg.gear-1].toFixed(1)+' m/rev'}
   else{$('gk').textContent='Target adjust';$('gv').textContent=(st.bias>0?'+':'')+st.bias+' W';$('gs').textContent='gear '+cfg.gear+' for free ride'}
   $('el').textContent=fmt(st.el); $('els').textContent='of '+fmt(total());
   $('il').textContent=s&&!st.freeMode?fmt(s.d-st.stepEl):'–'; $('ils').textContent=s&&!st.freeMode?('step '+(st.stepI+1)+' of '+W.steps.length):'';
@@ -417,12 +448,12 @@ function render(){
 }
 function drawProfile(){
   const svg=$('prof'); const Wd=svg.clientWidth||600,H=svg.clientHeight||120; if(!W){svg.innerHTML='';return}
-  const T=total(); const max=Math.max(cfg.ftp*1.1,...W.steps.map(s=>s.free?0:Math.max(...[].concat(s.w))+st.bias));
+  const T=total(); const ftpRef=isSki()?Math.max(100,...W.steps.map(s=>s.free?0:Math.max(...[].concat(s.w)))):cfg.ftp; const max=Math.max(ftpRef*1.1,...W.steps.map(s=>s.free?0:Math.max(...[].concat(s.w))+st.bias));
   let x=0,out='';
   for(const s of W.steps){ const w=s.d/T*Wd; const a=s.free?cfg.ftp*.5:[].concat(s.w)[0]+st.bias, b=s.free?a:[].concat(s.w).slice(-1)[0]+st.bias;
-    const ya=H-a/max*(H-8), yb=H-b/max*(H-8); const col=s.free?'var(--rest)':s.work?(a>=cfg.ftp*.88?'var(--hi)':'var(--ok)'):'var(--rest)';
+    const ya=H-a/max*(H-8), yb=H-b/max*(H-8); const col=s.free?'var(--rest)':s.work?(a>=ftpRef*(isSki()?1.2:.88)?'var(--hi)':'var(--ok)'):'var(--rest)';
     out+=`<polygon points="${x},${H} ${x},${ya} ${x+w},${yb} ${x+w},${H}" fill="${col}" opacity=".85"/>`; x+=w }
-  const ftpY=H-cfg.ftp/max*(H-8); out+=`<line x1="0" x2="${Wd}" y1="${ftpY}" y2="${ftpY}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
+  const ftpY=H-cfg.ftp/max*(H-8); if(!isSki())out+=`<line x1="0" x2="${Wd}" y1="${ftpY}" y2="${ftpY}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
   const px=Math.min(1,st.el/T)*Wd; out+=`<rect x="0" y="0" width="${px}" height="${H}" fill="var(--bg)" opacity=".45"/><line x1="${px}" x2="${px}" y1="0" y2="${H}" stroke="var(--ink)" stroke-width="2"/>`;
   svg.innerHTML=out;
 }
@@ -441,7 +472,7 @@ function fillSelect(){
   if(!st.el){sel.value=pick;choose(pick)} else if(W){ const k=workouts.findIndex(w=>w.id&&w.id===W.id); if(k>=0){sel.value=k;W=workouts[k]} }
 }
 function choose(i){ if(st.running&&st.rec.length&&!st.ending)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false;st.sumP=0;st.nP=0;st.iKey=null;st.iSum=0;st.iN=0;st.ergPref=null;st.running=false;st.pw=[]; $('wname').textContent=W.name; render() }
-function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new Error('needs steps'); w.steps.forEach(s=>{if(!(s.d>0))throw new Error('every step needs d (seconds)'); if(!s.free&&s.w==null)throw new Error('steps need w (watts) or free:1')}); w.name=String(w.name||'Pasted workout'); return w }
+function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new Error('needs steps'); w.steps.forEach(s=>{ if(s.w==null&&s.pace!=null)s.w=Array.isArray(s.pace)?s.pace.map(paceToW):paceToW(s.pace);if(!(s.d>0))throw new Error('every step needs d (seconds)'); if(!s.free&&s.w==null)throw new Error('steps need w (watts) or free:1')}); w.name=String(w.name||'Pasted workout'); return w }
 
 /* ---------- planned workouts from the site's workouts.json (GitHub Pages) ---------- */
 (async()=>{ if(!/^https?:/.test(location.protocol))return;
@@ -472,7 +503,7 @@ async function finish(){
   if(!st.rec.length){flash('Nothing recorded yet');return}
   st.running=false; setSim(0,12); const r=st.rec.slice();
   const summ=[]; if(W)W.steps.forEach((s,i)=>{const rows=r.filter(x=>x[8]===i&&x[2]>0); if(s.work&&rows.length){const avg=k=>Math.round(rows.reduce((a,x)=>a+(x[k]||0),0)/rows.length); summ.push({step:i+1,label:s.label,target:targetOut(s,0),avgOut:avg(2),avgKickr:avg(3),cad:avg(4),hrEnd:rows[rows.length-1][5]})}});
-  const doc={workout:W?W.name:'', workoutId:W?W.id:'', startedAt:st.startedAt, seconds:Math.round(st.el), bias:st.bias, offsetPct:cfg.offset, work:summ, freeSeconds:r.filter(x=>x[8]===-1).length, samples:r.filter((_,i)=>i%5===0)};
+  const doc={sport:isSki()?'skierg':'ride', workout:W?W.name:'', workoutId:W?W.id:'', startedAt:st.startedAt, seconds:Math.round(st.el), bias:st.bias, offsetPct:cfg.offset, work:summ, freeSeconds:r.filter(x=>x[8]===-1).length, samples:r.filter((_,i)=>i%5===0)};
   const wa=summ.length?Math.round(summ.reduce((a,x)=>a+x.avgOut,0)/summ.length):null;
   const h=ls.get('hist',[]); h.unshift({at:st.startedAt||Date.now(),name:doc.workout,sec:doc.seconds,work:summ.length,avg:wa,id:doc.workoutId}); ls.set('hist',h.slice(0,5)); showHist();
   if(sv.refresh&&!st.uploaded){ st.uploaded=true; stravaUpload(doc,r,summ).catch(e=>{st.uploaded=false;smsg('Upload failed: '+e.message);flash('Strava upload failed — see Settings')}) }
@@ -507,7 +538,7 @@ $('ball').onclick=connectAll; $('reconall').onclick=connectAll;
 let instEv=null; addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('binst').hidden=false});
 $('binst').onclick=async()=>{ if(!instEv)return; instEv.prompt(); const r=await instEv.userChoice; log('Install: '+r.outcome); instEv=null; $('binst').hidden=true };
 if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(e=>log('Service worker: '+e.message));
-$('bT').onclick=()=>pick('trainer'); $('bH').onclick=()=>pick('hr'); $('bC').onclick=()=>pick('click'); $('learn').onclick=learn;
+$('bT').onclick=()=>pick('trainer'); $('bE').onclick=()=>pick('erg'); $('bH').onclick=()=>pick('hr'); $('bC').onclick=()=>pick('click'); $('learn').onclick=learn;
 $('up').onclick=()=>shift(1); $('dn').onclick=()=>shift(-1); $('gup').onclick=()=>grade(1); $('gdn').onclick=()=>grade(-1);
 $('go').onclick=()=>{ beep(1,1); if(!W)return; st.running=!st.running; if(st.running&&!st.startedAt)st.startedAt=Date.now(); if(!st.running){setSim(0,12);saveLive()} try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} render() };
 $('skip').onclick=()=>{ const s=stepAt(st.stepI); if(!s)return; st.el+=s.d-st.stepEl; st.stepEl=s.d; tick() };
@@ -515,10 +546,10 @@ $('fin').onclick=finish;
 $('forget').onclick=async()=>{ const b=$('forget'); if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to forget';setTimeout(()=>{b.classList.remove('arm');b.textContent='Forget all devices'},3000);return}
   b.classList.remove('arm'); b.textContent='Forget all devices';
   try{ cpw([0x01]) }catch(e){}
-  for(const role of ['trainer','click','hr'])for(const d of [...live[role]]){ try{d.gatt.disconnect()}catch(e){} }
+  for(const role of Object.keys(live))for(const d of [...live[role]]){ try{d.gatt.disconnect()}catch(e){} }
   try{ for(const d of await navigator.bluetooth.getDevices()){ try{await d.forget()}catch(e){} } }catch(e){}
   lost.clear(); reconBanner();
-  for(const k in roles)delete roles[k]; ls.set('roles',roles); ['trainer','click','hr'].forEach(r=>{live[r].clear();status(r)}); st.cp=null;
+  for(const k in roles)delete roles[k]; ls.set('roles',roles); Object.keys(live).forEach(r=>{live[r].clear();status(r)}); st.cp=null;
   toast('Devices forgotten on this browser'); log('All devices forgotten') };
 /* ---------- ride summary image (for Strava photos) ---------- */
 async function summaryCanvas(){
@@ -527,20 +558,20 @@ async function summaryCanvas(){
   const S=1080, c=document.createElement('canvas'); c.width=S; c.height=S; const x=c.getContext('2d');
   const BG='#0d0f0e', INK='#eef2ee', MUTE='#8b968f', OK='#b6f23a', REST='#3b433f', HI='#ff7a3d', F="'Barlow Condensed',sans-serif";
   x.fillStyle=BG; x.fillRect(0,0,S,S);
-  x.fillStyle=INK; x.font='700 64px '+F; x.fillText(doc.workout||'Indoor ride',60,110);
+  x.fillStyle=INK; x.font='700 64px '+F; x.fillText(doc.workout||(doc.sport==='skierg'?'SkiErg':'Indoor ride'),60,110);
   x.fillStyle=MUTE; x.font='500 34px '+F; x.fillText(new Date(doc.startedAt||Date.now()).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})+' · kickit',60,160);
   const pw=r.map(z=>z[2]||0), hr=r.map(z=>z[5]).filter(Boolean), cad=r.map(z=>z[4]).filter(v=>v>0);
   const avg=a=>a.length?Math.round(a.reduce((p,q)=>p+q,0)/a.length):null;
   let np=null; if(pw.length>=30){const roll=[];for(let i=29;i<pw.length;i++){let t=0;for(let k=i-29;k<=i;k++)t+=pw[k];roll.push(Math.pow(t/30,4))} np=Math.round(Math.pow(roll.reduce((p,q)=>p+q,0)/roll.length,.25))}
-  const stats=[['Time',fmt(doc.seconds||r.length)],['Avg power',(avg(pw)??'–')+' W'],['NP',(np??'–')+' W'],['Avg HR',(avg(hr)??'–')+''],['Cadence',(avg(cad)??'–')+'']];
+  const stats=[['Time',fmt(doc.seconds||r.length)],['Avg power',(avg(pw)??'–')+' W'],['NP',(np??'–')+' W'],['Avg HR',(avg(hr)??'–')+''],[doc.sport==='skierg'?'Strokes':'Cadence',(avg(cad)??'–')+'']];
   stats.forEach(([k,v],i)=>{ const X=60+i*196; x.fillStyle=MUTE; x.font='600 28px '+F; x.fillText(k,X,240); x.fillStyle=INK; let fs=64; do{ x.font='700 '+fs+'px '+F; fs-=2 }while(x.measureText(v).width>180&&fs>30); x.fillText(v,X,305) });
   // chart: planned blocks + actual power
   const cx=60,cy=360,cw=S-120,ch=380; x.fillStyle='#171a19'; x.fillRect(cx,cy,cw,ch);
-  const n=Math.max(1,r.length), max=Math.max(cfg.ftp*1.15,...pw.map(v=>v*1.05));
+  const n=Math.max(1,r.length), max=Math.max(doc.sport==='skierg'?100:cfg.ftp*1.15,...pw.map(v=>v*1.05));
   const X=i=>cx+i/(n-1||1)*cw, Y=v=>cy+ch-Math.min(v,max)/max*ch;
   for(let i=0;i<r.length;i++){ const t=r[i][1]; if(t==null)continue; const step=Wk&&Wk.steps[r[i][8]]; x.fillStyle=step&&step.work?'rgba(182,242,58,.28)':'rgba(139,150,143,.25)'; x.fillRect(X(i),Y(t),cw/n+1,cy+ch-Y(t)) }
-  x.strokeStyle=MUTE; x.setLineDash([8,8]); x.lineWidth=2; x.beginPath(); x.moveTo(cx,Y(cfg.ftp)); x.lineTo(cx+cw,Y(cfg.ftp)); x.stroke(); x.setLineDash([]);
-  x.fillStyle=MUTE; x.font='500 24px '+F; x.fillText('FTP '+cfg.ftp,cx+8,Y(cfg.ftp)-8);
+  if(doc.sport!=='skierg'){ x.strokeStyle=MUTE; x.setLineDash([8,8]); x.lineWidth=2; x.beginPath(); x.moveTo(cx,Y(cfg.ftp)); x.lineTo(cx+cw,Y(cfg.ftp)); x.stroke(); x.setLineDash([]);
+  x.fillStyle=MUTE; x.font='500 24px '+F; x.fillText('FTP '+cfg.ftp,cx+8,Y(cfg.ftp)-8); }
   x.strokeStyle=OK; x.lineWidth=4; x.beginPath(); pw.forEach((v,i)=>{ let t=0,k=0; for(let j=Math.max(0,i-4);j<=i;j++){t+=pw[j];k++} const yy=Y(t/k); i?x.lineTo(X(i),yy):x.moveTo(X(i),yy) }); x.stroke();
   if(hr.length){ x.strokeStyle=HI; x.lineWidth=2.5; x.beginPath(); let first=true; r.forEach((z,i)=>{ if(!z[5])return; const yy=cy+ch-(z[5]-80)/(190-80)*ch; first?x.moveTo(X(i),yy):x.lineTo(X(i),yy); first=false }); x.stroke();
     x.fillStyle=HI; x.font='600 26px '+F; x.textAlign='right'; x.fillText('— HR',cx+cw-12,cy+34); x.textAlign='left' }
@@ -552,7 +583,7 @@ async function summaryCanvas(){
     x.font='600 30px '+F; x.fillStyle=Math.abs(z.avgOut-z.target)<=z.target*.04?OK:HI; x.fillText('target '+z.target,1020,Y0); x.textAlign='left' });
   if(summ.length>4){ x.fillStyle=MUTE; x.font='600 30px '+F; x.fillText('+ '+(summ.length-3)+' more intervals',60,yy+3*58) }
   if(!summ.length){ x.fillStyle=MUTE; x.font='600 32px '+F; x.fillText('Free ride',60,yy) }
-  x.fillStyle=MUTE; x.font='500 26px '+F; x.fillText('Power: 4iiii-equivalent (Kickr +'+cfg.offset+' %)',60,S-40);
+  x.fillStyle=MUTE; x.font='500 26px '+F; x.fillText(doc.sport==='skierg'?'Power and pace: Concept2 PM5':'Power: 4iiii-equivalent (Kickr +'+cfg.offset+' %)',60,S-40);
   return c;
 }
 async function rideImage(){ const c=await summaryCanvas(); const blob=await new Promise(res=>c.toBlob(res,'image/png')); const d=new Date(st.lastDoc.startedAt||Date.now()); return {blob,name:'kickit-'+d.toISOString().slice(0,10)+'-'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'.png'} }
@@ -613,6 +644,7 @@ $('sForm').onsubmit=e=>{ e.preventDefault(); sv.id=$('sSid').value.trim(); sv.se
 /* ---------- FIT file (activity) ---------- */
 /*FIT-START*/
 function buildFit(rec,meta){
+  const SP=meta&&meta.sport==='skierg'?12:2, SUB=meta&&meta.sport==='skierg'?0:58; // FIT: 12 cross-country skiing, 2 cycling/58 virtual
   const T0=631065600, ft=ms=>Math.round(ms/1000)-T0;
   const out=[]; const u8=v=>out.push(v&255), u16=v=>{u8(v);u8(v>>8)}, u32=v=>{u16(v&65535);u16(Math.floor(v/65536))};
   const defs={}; let local=0;
@@ -629,10 +661,10 @@ function buildFit(rec,meta){
     msg('record',20,[[253,'u32'],[3,'u8'],[4,'u8'],[7,'u16'],[6,'u16'],[5,'u32']],[ft(t),x[5],x[4],x[2],v*1000,dist*100]);
     const key=x[8]; if(!lap||lap.key!==key){ if(lap)laps.push(lap); lap={key,s:t,e:t,p:0,n:0,d0:dist,d1:dist} } lap.e=t; lap.p+=x[2]||0; lap.n++; lap.d1=dist });
   if(lap)laps.push(lap);
-  laps.forEach(L=>{ const dur=(L.e-L.s)/1000+1; msg('lap',19,[[253,'u32'],[2,'u32'],[7,'u32'],[8,'u32'],[9,'u32'],[19,'u16'],[0,'enum'],[1,'enum'],[25,'enum'],[39,'enum']],[ft(L.e),ft(L.s),dur*1000,dur*1000,(L.d1-L.d0)*100,L.p/L.n,9,1,2,58]) });
+  laps.forEach(L=>{ const dur=(L.e-L.s)/1000+1; msg('lap',19,[[253,'u32'],[2,'u32'],[7,'u32'],[8,'u32'],[9,'u32'],[19,'u16'],[0,'enum'],[1,'enum'],[25,'enum'],[39,'enum']],[ft(L.e),ft(L.s),dur*1000,dur*1000,(L.d1-L.d0)*100,L.p/L.n,9,1,SP,SUB]) });
   const P=rows.reduce((a,x)=>a+(x[2]||0),0)/rows.length, hrs=rows.filter(x=>x[5]), H=hrs.length?hrs.reduce((a,x)=>a+x[5],0)/hrs.length:null, dur=(end-start)/1000+1;
   msg('event_stop',21,[[253,'u32'],[0,'enum'],[1,'enum']],[ft(end),0,4]);
-  msg('session',18,[[253,'u32'],[2,'u32'],[7,'u32'],[8,'u32'],[9,'u32'],[5,'enum'],[6,'enum'],[0,'enum'],[1,'enum'],[25,'u16'],[26,'u16'],[20,'u16'],[16,'u8']],[ft(end),ft(start),dur*1000,rows.length*1000,dist*100,2,58,8,1,0,laps.length,P,H]);
+  msg('session',18,[[253,'u32'],[2,'u32'],[7,'u32'],[8,'u32'],[9,'u32'],[5,'enum'],[6,'enum'],[0,'enum'],[1,'enum'],[25,'u16'],[26,'u16'],[20,'u16'],[16,'u8']],[ft(end),ft(start),dur*1000,rows.length*1000,dist*100,SP,SUB,8,1,0,laps.length,P,H]);
   const tzs=-new Date(start).getTimezoneOffset()*60; // device time zone at ride time, so Strava shows local start time
   msg('activity',34,[[253,'u32'],[0,'u32'],[1,'u16'],[2,'enum'],[3,'enum'],[4,'enum'],[5,'u32']],[ft(end),rows.length*1000,1,0,26,1,ft(end)+tzs]);
   const crcT=[0x0000,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];
@@ -645,15 +677,15 @@ function buildFit(rec,meta){
 /*FIT-END*/
 async function stravaUpload(doc,rec,summ){
   smsg('Uploading to Strava…'); const fit=buildFit(rec,doc);
-  const desc=(summ.length?summ.map(x=>x.label+': '+x.avgOut+' W (target '+x.target+')'+(x.cad?' · '+x.cad+' rpm':'')).join('\n')+'\n':'')+'Power = Kickr +'+cfg.offset+' % (4iiii-equivalent). Recorded with kickit.';
+  const desc=(summ.length?summ.map(x=>x.label+': '+x.avgOut+' W (target '+x.target+')'+(x.cad?' · '+x.cad+(doc.sport==='skierg'?' spm · '+fmtPace(wToPace(x.avgOut))+' /500 m':' rpm'):'')).join('\n')+'\n':'')+(doc.sport==='skierg'?'SkiErg power and pace from the Concept2 PM5.':'Power = Kickr +'+cfg.offset+' % (4iiii-equivalent).')+' Recorded with kickit.';
   const fd=new FormData(); fd.append('file',new Blob([fit],{type:'application/octet-stream'}),'kickit-'+(doc.startedAt||Date.now())+'.fit');
-  fd.append('data_type','fit'); fd.append('name',doc.workout||'Indoor ride'); fd.append('description',desc); fd.append('trainer','1'); fd.append('sport_type','VirtualRide'); fd.append('external_id','kickit-'+(doc.startedAt||Date.now()));
+  fd.append('data_type','fit'); fd.append('name',doc.workout||'Indoor ride'); fd.append('description',desc); fd.append('trainer','1'); fd.append('sport_type',doc.sport==='skierg'?'NordicSki':'VirtualRide'); fd.append('external_id','kickit-'+(doc.startedAt||Date.now()));
   const t=await stravaToken(); let r=await fetch('https://www.strava.com/api/v3/uploads',{method:'POST',headers:{Authorization:'Bearer '+t},body:fd}); let j=await r.json(); if(!r.ok)throw new Error(j.message||('HTTP '+r.status));
   for(let i=0;i<12&&!j.activity_id&&!j.error;i++){ await new Promise(r=>setTimeout(r,2500)); r=await fetch('https://www.strava.com/api/v3/uploads/'+j.id,{headers:{Authorization:'Bearer '+t}}); j=await r.json() }
   if(j.error)throw new Error(j.error);
   smsg(j.activity_id?'Uploaded to Strava — activity '+j.activity_id:'Uploaded — Strava is still processing it'); flash('Uploaded to Strava ✓');
 }
-if(/[?&]debug/.test(location.search))window.__kickit={st,summaryCanvas,workouts};
+if(/[?&]debug/.test(location.search)){window.__kickit={st,summaryCanvas,workouts,buildFit};window.__pm5=pm5}
 /* ---------- crash / navigate-away recovery ---------- */
 const LIVEKEYS=['stepI','stepEl','el','bias','freeMode','override','ergPref','startedAt','sumP','nP','iKey','iSum','iN'];
 function saveLive(){ if(!W||!st.rec.length)return; const o={v:1,at:Date.now(),W,wid:W.id,rec:st.rec}; LIVEKEYS.forEach(k=>o[k]=st[k]); ls.set('live',o) }

@@ -21,6 +21,7 @@ It's freely available: anyone can use it, fork it, and change or extend it howev
 - **Low-cadence steps ride on your gears by default.** In ERG the trainer holds watts, so as cadence sags the torque climbs and the pedals spiral towards a stall. Work steps with a `cad` target below 75 rpm therefore start with ERG off and the target shown as "Aim". Settings → *ERG on low-cadence steps* switches this to **Soft** (ERG, but it holds torque rather than watts once cadence falls below the band) or **On**.
 - **Smoother ERG.** Each ERG step ramps in over 10 s from what you're riding. If cadence falls below the step's band (5 rpm below it in normal ERG), the target eases off in proportion and comes back at up to 6 W/s as you spin back up — no more hard halving at 35 rpm.
 - **Free ride at any time.** "Free ride now" pauses the workout clock mid-interval, and "Back to workout" resumes it. After the last interval the app stays in free ride until you press Finish.
+- **Concept2 SkiErg (PM5).** Workouts with `"sport": "skierg"` read watts, pace /500 m, strokes per minute, metres and HR from the PM5 (**Connect SkiErg**). There's no ERG on an air erg, so targets show as "Aim" with the matching pace; + / − move them ±5 W. Steps can be written as `"pace": "2:32"` (converted with Concept2's watts = 2.80 / (s per m)³), and `cad` is the stroke-rate band. Uploads to Strava as a Nordic ski. Wake the PM5 and leave it on its main screen to connect.
 - **Heart rate** from any Bluetooth strap (Polar Verity Sense, Polar H10), or from the Kickr if it relays one.
 - **Remembers devices.** After the first pairing it reconnects the Kickr, Clicks and HR on load where Chrome allows it, and otherwise offers **Connect all**. The buttons turn green when paired. It can be installed as an app (PWA).
 - **Last 5 sessions** listed on the page, stored in the browser.
@@ -63,6 +64,8 @@ All targets in `workouts.json` are **outdoor watts as read by the 4iiii crank me
 | `w` | Target in outdoor watts. A number for steady, `[from, to]` for a ramp |
 | `work` | `1` marks a work interval: + / − bias applies, and the step is summarised after the ride |
 | `cad` | Cadence target shown on screen (`"60–65"`, `"90"`) |
+| `sport` | On a workout: `"skierg"` for a Concept2 SkiErg session (default: bike) |
+| `pace` | SkiErg steps: target pace per 500 m (`"2:32"`, or `["2:50", "2:35"]` for a ramp), used instead of `w` |
 | `free` | `1` makes it a free-ride step with gears and no ERG target |
 | `lowCadErg` | On a workout: `"off"`, `"soft"` or `"on"` for its steps below 75 rpm, overriding the Settings choice. Also accepted in `config` |
 | `erg` | Override ERG for the step. Default: work steps ERG, others use your gears with the target shown as "Aim". The **ERG on/off** button flips it for the current step |

@@ -168,6 +168,61 @@
      "label": "Cool-down — your gears"
     }
    ]
+  },
+  {
+   "id": "skierg75",
+   "sport": "skierg",
+   "name": "SkiErg 75 — easy double-pole 3×20",
+   "dates": [],
+   "steps": [
+    {
+     "d": 480,
+     "pace": [
+      "2:50",
+      "2:35"
+     ],
+     "label": "Warm-up — build to 2:35 /500 m"
+    },
+    {
+     "d": 1200,
+     "pace": "2:32",
+     "cad": "38–44",
+     "work": 1,
+     "label": "Steady 1 of 3 — 2:30–2:35 /500 m, HR ≤ 147"
+    },
+    {
+     "d": 120,
+     "pace": "2:50",
+     "label": "Easy — shake out"
+    },
+    {
+     "d": 1200,
+     "pace": "2:32",
+     "cad": "38–44",
+     "work": 1,
+     "label": "Steady 2 of 3 — 2:30–2:35 /500 m, HR ≤ 147"
+    },
+    {
+     "d": 120,
+     "pace": "2:50",
+     "label": "Easy — shake out"
+    },
+    {
+     "d": 1200,
+     "pace": "2:32",
+     "cad": "38–44",
+     "work": 1,
+     "label": "Steady 3 of 3 — 2:30–2:35 /500 m, HR ≤ 147"
+    },
+    {
+     "d": 240,
+     "pace": [
+      "2:45",
+      "3:00"
+     ],
+     "label": "Cool-down"
+    }
+   ]
   }
  ]
 }
