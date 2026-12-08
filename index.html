@@ -17,7 +17,7 @@
    LAYOUT: one column on phone; numbers top, profile, controls at thumb height */
 :root{color-scheme:light dark;--set:light-dark(#cdeebd,#bfe3ab);--setink:#163a12;--bg:light-dark(#f4f5f2,#0d0f0e);--panel:light-dark(#ffffff,#171a19);--ink:light-dark(#121514,#eef2ee);--mute:light-dark(#5d6661,#8b968f);--line:light-dark(#d9ddd8,#2a302d);--ok:light-dark(#3f8f00,#b6f23a);--hi:#ff7a3d;--lo:#3da5ff;--rest:light-dark(#9aa39d,#3b433f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1000px;margin:0 auto;padding:14px max(3vw,12px) 40px}
 h1{font:700 22px/1.1 'Barlow Condensed',sans-serif;margin:0}
@@ -193,7 +193,8 @@ const toOut=k=>k/(1-cfg.offset/100);
 const total=()=>W?W.steps.reduce((a,s)=>a+s.d,0):0;
 
 /* ---------- Concept2 SkiErg (PM5): read-only, power and pace come from the monitor ---------- */
-const isSki=()=>!!(W&&W.sport==='skierg');
+/* SkiErg mode: a SkiErg workout, or a SkiErg connected with no Kickr */
+const isSki=()=>!!(W&&W.sport==='skierg')||(live.erg.size>0&&!live.trainer.size);
 const roleList=()=>isSki()?['erg','hr']:['trainer','click','hr'];
 const C2=n=>'ce06'+n+'-43e5-11e4-916c-0800200c9a66';
 /* Concept2's own conversion: watts = 2.80 / (seconds per metre)^3 */
@@ -340,7 +341,8 @@ async function setupErg(dev){
   const {svc}=await gconn(dev,C2('0030'));
   try{ const m=await svc.getCharacteristic(C2('0080')); await m.startNotifications(); m.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; pm5(v.getUint8(0),v,1)}) }
   catch(e){ for(const [n,id] of [['0031',0x31],['0032',0x32],['0036',0x36]]){ const c=await svc.getCharacteristic(C2(n)); await c.startNotifications(); c.addEventListener('characteristicvaluechanged',ev=>pm5(id,ev.target.value,0)) } }
-  st.ergLost=false; live.erg.clear(); live.erg.add(dev); status('erg'); log('SkiErg connected: '+(dev.name||'PM5')+' — start skiing; power and pace come from the monitor');
+  st.ergLost=false; live.erg.clear(); live.erg.add(dev); status('erg');
+  if(W&&W.sport!=='skierg'&&st.el<60){ const i=workouts.findIndex(w=>w.sport==='skierg'); if(i>=0){ st.running=false; st.rec=[]; $('wsel').value=i; choose(i); toast('SkiErg — '+workouts[i].name) } } log('SkiErg connected: '+(dev.name||'PM5')+' — start skiing; power and pace come from the monitor');
   reconBanner();
 }
 const SETUP={trainer:setupTrainer,click:setupClick,hr:setupHR,erg:setupErg};
@@ -424,6 +426,7 @@ function tick(){
   render();
 }
 function ergOn(s){ if(st.override||st.freeMode||!s||s.free)return false; if(st.ergPref!=null)return st.ergPref; if(s.erg!=null)return !!s.erg; if(s.work&&isLowCad(s))return lowCadMode()!=='off'; return !!s.work }
+const NOTE0=document.getElementById('shiftnote').textContent;
 function render(){
   const s=stepAt(st.stepI); const free=!ergOn(s); const wfree=st.override||st.freeMode||!s||!!s.free;
   const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0;
@@ -433,7 +436,9 @@ function render(){
   const d=p3&&tOut?p3-tOut:0; $('pw').className='v '+(!p3||!tOut?'':Math.abs(d)<=tOut*0.04?'ok':d>0?'hi':'lo');
   $('tg').textContent=tOut?tOut:'–'; $('tgk').textContent=free&&tOut?'Aim':'Target'; $('erg').textContent=free?'ERG off':'ERG on'; $('erg').classList.toggle('ergon',!free); $('erg').disabled=wfree;
   if(Date.now()>flashUntil)$('tgs').textContent=free?('Your gears · gear '+cfg.gear+' · '+cfg.grade+' %'+(s&&s.cad&&!wfree?' · '+s.cad+' rpm':'')):(s.cad?('Cadence '+s.cad+' rpm'):'Any cadence')+(st.bias?' · adjust '+(st.bias>0?'+':'')+st.bias+' W':'');
-  const ski=isSki(); $('cdk').textContent=ski?'Strokes':'Cad'; $('cds').textContent=ski?'spm':'rpm'; $('erg').disabled=wfree||ski; if(ski){$('erg').textContent='No ERG';$('tgk').textContent=tOut?'Aim':'Target'}
+  const ski=isSki(); document.querySelector('.grade').hidden=ski; $('erg').hidden=ski; $('frb').hidden=ski; $('lctip').hidden=ski||$('lctip').hidden;
+  $('shiftnote').textContent=ski?'+ / − (Click, screen or ↑/↓ keys): move the target ±5 W.':NOTE0;
+  $('cdk').textContent=ski?'Strokes':'Cad'; $('cds').textContent=ski?'spm':'rpm'; $('erg').disabled=wfree||ski; if(ski){$('erg').textContent='No ERG';$('tgk').textContent=tOut?'Aim':'Target'}
   if(ski&&Date.now()>flashUntil)$('tgs').textContent=(tOut?fmtPace(wToPace(tOut))+' /500 m':'Any pace')+(s&&s.cad&&!wfree?' · '+s.cad+' spm':'')+(st.bias?' · adjust '+(st.bias>0?'+':'')+st.bias+' W':'');
   $('cd').textContent=st.cad?Math.round(st.cad):'–';
   if(s&&s.cad&&st.cad){const [lo,hi]=s.cad.split('–').map(Number);$('cd').className='v '+(st.cad<lo-2?'lo':st.cad>(hi||lo)+2?'hi':'ok')}else $('cd').className='v';

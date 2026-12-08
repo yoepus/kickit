@@ -17,6 +17,36 @@
  },
  "workouts": [
   {
+   "id": "skierg5-test",
+   "sport": "skierg",
+   "name": "SkiErg 5 min — test",
+   "dates": [
+    "2026-12-08"
+   ],
+   "steps": [
+    {
+     "d": 60,
+     "pace": "2:50",
+     "label": "Easy — check watts, spm and split update"
+    },
+    {
+     "d": 180,
+     "pace": "2:32",
+     "cad": "38–44",
+     "work": 1,
+     "label": "Steady — 2:30–2:35 /500 m, 38–44 spm"
+    },
+    {
+     "d": 60,
+     "pace": [
+      "2:45",
+      "3:00"
+     ],
+     "label": "Easy — then End ride to test the Strava upload"
+    }
+   ]
+  },
+  {
    "id": "end60",
    "name": "Endurance 60 — 3×15 @ 155 W",
    "dates": [
