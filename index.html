@@ -404,7 +404,7 @@ function tick(){
   const outW=ski?(Date.now()-st.ski.wAt<6000?st.ski.w:0):(st.kw>0?toOut(st.kw):0); st.pw.push(outW); if(st.pw.length>3)st.pw.shift();
   const held=st.running&&(ski?st.ergLost:st.trainerLost);
   if(st.running&&W&&!held){
-    st.el+=dt; let s=stepAt(st.stepI);
+    st.el+=dt; if(ski){ st.skiDist=(st.skiDist||0)+st.spd/3.6*dt; st.skiT=(st.skiT||0)+dt } let s=stepAt(st.stepI);
     if(!st.override){ st.stepEl+=dt;
       if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); st.ergPref=null; beep(1175,250); if(s&&!s.free)toast(ergOn(s)?'ERG '+targetOut(s,0)+' W':'Your gears · aim '+targetOut(s,0)+' W'+(s.cad?' at '+s.cad+' rpm':'')); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
       else if(s&&s.d-st.stepEl<=3.05&&s.d-st.stepEl>0)beep(660,80); }
@@ -429,6 +429,7 @@ function render(){
   const p3=st.pw.length?st.pw.reduce((a,b)=>a+b,0)/st.pw.length:0;
   const tOut=wfree?null:targetOut(s,st.stepEl);
   $('pw').textContent=p3?Math.round(p3):'–'; $('pws').textContent=st.nP?('Avg: session '+Math.round(st.sumP/st.nP)+' W · this interval '+Math.round(st.iSum/st.iN)+' W'):(isSki()?'SkiErg '+(st.ski.w&&Date.now()-st.ski.wAt<6000?st.ski.w:'–')+' W':'Kickr reads '+(st.kw||'–')+' W');
+  if(isSki()&&st.skiDist>10)$('pws').textContent='Avg split '+fmtPace(st.skiT/st.skiDist*500)+' · '+Math.round(st.skiDist)+' m'+(st.nP?' · avg '+Math.round(st.sumP/st.nP)+' W':'');
   const d=p3&&tOut?p3-tOut:0; $('pw').className='v '+(!p3||!tOut?'':Math.abs(d)<=tOut*0.04?'ok':d>0?'hi':'lo');
   $('tg').textContent=tOut?tOut:'–'; $('tgk').textContent=free&&tOut?'Aim':'Target'; $('erg').textContent=free?'ERG off':'ERG on'; $('erg').classList.toggle('ergon',!free); $('erg').disabled=wfree;
   if(Date.now()>flashUntil)$('tgs').textContent=free?('Your gears · gear '+cfg.gear+' · '+cfg.grade+' %'+(s&&s.cad&&!wfree?' · '+s.cad+' rpm':'')):(s.cad?('Cadence '+s.cad+' rpm'):'Any cadence')+(st.bias?' · adjust '+(st.bias>0?'+':'')+st.bias+' W':'');
@@ -438,7 +439,8 @@ function render(){
   if(s&&s.cad&&st.cad){const [lo,hi]=s.cad.split('–').map(Number);$('cd').className='v '+(st.cad<lo-2?'lo':st.cad>(hi||lo)+2?'hi':'ok')}else $('cd').className='v';
   const hrOk=st.hr&&Date.now()-(st.hrAt||0)<8000; $('hr').textContent=hrOk?st.hr:'–'; $('hrs').textContent=hrOk?Math.round(st.hr/187*100)+' % max':(st.hr?'signal lost':'bpm');
   $('gval').textContent=(cfg.grade>0?'+':'')+cfg.grade+' %';
-  if(ski){$('gk').textContent='Pace /500 m';$('gv').textContent=Date.now()-st.ski.at<6000?fmtPace(st.ski.pace):'–';$('gs').textContent=tOut?'target '+fmtPace(wToPace(tOut)):(st.ski.dist?Math.round(st.ski.dist)+' m':'')}
+  const avgSplit=st.skiDist>10?st.skiT/st.skiDist*500:0;
+  if(ski){$('gk').textContent='Split /500 m';$('gv').textContent=Date.now()-st.ski.at<6000?fmtPace(st.ski.pace):'–';$('gs').textContent='avg '+fmtPace(avgSplit)+(tOut?' · target '+fmtPace(wToPace(tOut)):'')}
   else if(free){$('gk').textContent='Gear';$('gv').textContent=cfg.gear;$('gs').textContent='of 24 · '+GEARS[cfg.gear-1].toFixed(1)+' m/rev'}
   else{$('gk').textContent='Target adjust';$('gv').textContent=(st.bias>0?'+':'')+st.bias+' W';$('gs').textContent='gear '+cfg.gear+' for free ride'}
   $('el').textContent=fmt(st.el); $('els').textContent='of '+fmt(total());
@@ -474,7 +476,7 @@ function fillSelect(){
   let pick=workouts.findIndex(w=>wDates(w).includes(today)); if(pick<0){let best='';workouts.forEach((w,i)=>{const nd=nextDate(w);if(nd&&(!best||nd<best)){best=nd;pick=i}})} if(pick<0)pick=0;
   if(!st.el){sel.value=pick;choose(pick)} else if(W){ const k=workouts.findIndex(w=>w.id&&w.id===W.id); if(k>=0){sel.value=k;W=workouts[k]} }
 }
-function choose(i){ if(st.running&&st.rec.length&&!st.ending)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false;st.sumP=0;st.nP=0;st.iKey=null;st.iSum=0;st.iN=0;st.ergPref=null;st.running=false;st.pw=[]; $('wname').textContent=W.name; render() }
+function choose(i){ if(st.running&&st.rec.length&&!st.ending)return; W=workouts[i]; st.stepI=0;st.stepEl=0;st.el=0;st.bias=0;st.freeMode=false;st.override=false;$('frb').textContent='Free ride now';$('frb').classList.remove('ovr');st.rec=[];st.startedAt=null;st.uploaded=false;st.sumP=0;st.nP=0;st.iKey=null;st.iSum=0;st.iN=0;st.ergPref=null;st.running=false;st.pw=[];st.skiDist=0;st.skiT=0; $('wname').textContent=W.name; render() }
 function validate(w){ if(!w||!Array.isArray(w.steps)||!w.steps.length)throw new Error('needs steps'); w.steps.forEach(s=>{ if(s.w==null&&s.pace!=null)s.w=Array.isArray(s.pace)?s.pace.map(paceToW):paceToW(s.pace);if(!(s.d>0))throw new Error('every step needs d (seconds)'); if(!s.free&&s.w==null)throw new Error('steps need w (watts) or free:1')}); w.name=String(w.name||'Pasted workout'); return w }
 
 /* ---------- planned workouts from the site's workouts.json (GitHub Pages) ---------- */
@@ -690,7 +692,7 @@ async function stravaUpload(doc,rec,summ){
 }
 if(/[?&]debug/.test(location.search)){window.__kickit={st,summaryCanvas,workouts,buildFit};window.__pm5=pm5}
 /* ---------- crash / navigate-away recovery ---------- */
-const LIVEKEYS=['stepI','stepEl','el','bias','freeMode','override','ergPref','startedAt','sumP','nP','iKey','iSum','iN'];
+const LIVEKEYS=['skiDist','skiT','stepI','stepEl','el','bias','freeMode','override','ergPref','startedAt','sumP','nP','iKey','iSum','iN'];
 function saveLive(){ if(!W||!st.rec.length)return; const o={v:1,at:Date.now(),W,wid:W.id,rec:st.rec}; LIVEKEYS.forEach(k=>o[k]=st[k]); ls.set('live',o) }
 function clearLive(){ try{localStorage.removeItem('kwc.live')}catch(e){} }
 function restoreLive(o){ let i=workouts.findIndex(w=>w.id&&w.id===o.wid); if(i<0){workouts.unshift(o.W);fillSelect();i=0} $('wsel').value=i; W=workouts[i];
