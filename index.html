@@ -386,7 +386,7 @@ function navMove(d){ navI=(navI+d+NAV.length)%NAV.length; NAV.forEach((id,k)=>$(
 function navSelect(){ const b=$(NAV[navI]); b.click(); toast(b.textContent) }
 
 /* ---------- shifting ---------- */
-function grade(dir){ cfg.grade=Math.max(-5,Math.min(15,Math.round((cfg.grade+dir)*2)/2)); $('sGrade').value=cfg.grade; ls.set('cfg',cfg);
+function grade(dir){ if(isSki())return; cfg.grade=Math.max(-5,Math.min(15,Math.round((cfg.grade+dir)*2)/2)); $('sGrade').value=cfg.grade; ls.set('cfg',cfg);
   const b=$(dir>0?'gup':'gdn'); b.classList.add('hit'); clearTimeout(b._t); b._t=setTimeout(()=>b.classList.remove('hit'),1000);
   const s=stepAt(st.stepI); flash('Grade '+cfg.grade+' %'+(ergOn(s)?' — applies when ERG is off':'')); render() }
 function shift(dir){
@@ -410,7 +410,7 @@ function tick(){
   if(st.running&&W&&!held){
     st.el+=dt; if(ski){ st.skiDist=(st.skiDist||0)+st.spd/3.6*dt; st.skiT=(st.skiT||0)+dt } let s=stepAt(st.stepI);
     if(!st.override){ st.stepEl+=dt;
-      if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); st.ergPref=null; beep(1175,250); if(s&&!s.free)toast(ergOn(s)?'ERG '+targetOut(s,0)+' W':'Your gears · aim '+targetOut(s,0)+' W'+(s.cad?' at '+s.cad+' rpm':'')); if(!s){ st.freeMode=true; flash('Workout done — free ride until you press Finish') } }
+      if(s&&st.stepEl>=s.d){ st.stepEl-=s.d; st.stepI++; s=stepAt(st.stepI); st.ergPref=null; beep(1175,250); if(s&&!s.free)toast(isSki()?'Aim '+fmtPace(wToPace(targetOut(s,0)))+' /500 m'+(s.cad?' · '+s.cad+' spm':''):ergOn(s)?'ERG '+targetOut(s,0)+' W':'Your gears · aim '+targetOut(s,0)+' W'+(s.cad?' at '+s.cad+' rpm':'')); if(!s){ st.freeMode=true; flash(isSki()?'Workout done — press End ride':'Workout done — free ride until you press Finish') } }
       else if(s&&s.d-st.stepEl<=3.05&&s.d-st.stepEl>0)beep(660,80); }
     const tOut=st.override||st.freeMode||!s||s.free?null:targetOut(s,st.stepEl);
     if(ski){ st.ec=null }
@@ -448,22 +448,21 @@ function render(){
   const hrOk=st.hr&&Date.now()-(st.hrAt||0)<8000; $('hr').textContent=hrOk?st.hr:'–'; $('hrs').textContent=hrOk?Math.round(st.hr/187*100)+' % max':(st.hr?'signal lost':'bpm');
   $('gval').textContent=(cfg.grade>0?'+':'')+cfg.grade+' %';
   const avgSplit=st.skiDist>10?st.skiT/st.skiDist*500:0;
-  if(ski){$('gk').textContent='Split /500 m';$('gv').textContent=Date.now()-st.ski.at<6000?fmtPace(st.ski.pace):'–';$('gs').textContent='avg '+fmtPace(avgSplit)+(tOut?' · target '+fmtPace(wToPace(tOut)):'')}
+  if(ski){$('gk').textContent='Target adjust';$('gv').textContent=(st.bias>0?'+':'')+st.bias+' W';$('gs').textContent=tOut?fmtPace(wToPace(tOut))+' /500 m':''}
   else if(free){$('gk').textContent='Gear';$('gv').textContent=cfg.gear;$('gs').textContent='of 24 · '+GEARS[cfg.gear-1].toFixed(1)+' m/rev'}
   else{$('gk').textContent='Target adjust';$('gv').textContent=(st.bias>0?'+':'')+st.bias+' W';$('gs').textContent='gear '+cfg.gear+' for free ride'}
   $('el').textContent=fmt(st.el); $('els').textContent='of '+fmt(total());
   $('il').textContent=s&&!st.freeMode?fmt(s.d-st.stepEl):'–'; $('ils').textContent=s&&!st.freeMode?('step '+(st.stepI+1)+' of '+W.steps.length):'';
   $('lctip').hidden=!(s&&!wfree&&isLowCad(s));
   $('slabel').textContent=W?(st.freeMode?'Done — free ride':s?s.label:''):'Pick a workout';
-  const n=stepAt(st.stepI+1); $('snext').textContent=n&&!st.freeMode?'Next: '+n.label+(n.free?'':' · '+(Array.isArray(n.w)?n.w.join('→'):n.w+st.bias)+' W')+' · '+fmt(n.d):'';
+  const n=stepAt(st.stepI+1); $('snext').textContent=n&&!st.freeMode?'Next: '+n.label+(n.free?'':isSki()?' · '+[].concat(n.w).map(w=>fmtPace(wToPace(w+st.bias))).join('→')+' /500 m':' · '+(Array.isArray(n.w)?n.w.join('→'):n.w+st.bias)+' W')+' · '+fmt(n.d):'';
   $('go').textContent=st.running?'Pause':(st.el?'Resume':'Start');
   /* small number tiles beside the big ones; the grey line below is only for flashes */
   const iAvg=st.iN?Math.round(st.iSum/st.iN):null, sAvg=st.nP?Math.round(st.sumP/st.nP):null, band=s&&s.cad&&!wfree?s.cad:null;
   if(ski){ side('pwx',[['Split',Date.now()-st.ski.at<6000?fmtPace(st.ski.pace):'–'],['Avg split',fmtPace(avgSplit)]]);
     side('tgx',[['Target',tOut?fmtPace(wToPace(tOut)):'–'],band&&['spm',band],!band&&st.bias&&['Adjust',(st.bias>0?'+':'')+st.bias]]) }
-  else { side('pwx',[['Interval',iAvg!=null?iAvg:'–'],['Session',sAvg!=null?sAvg:'–']]);
-    side('tgx',[band&&['rpm',band],free?['Gear',cfg.gear+(cfg.grade?' · '+cfg.grade+'%':'')]:['Adjust',(st.bias>0?'+':'')+st.bias]]) }
-  if(Date.now()>flashUntil)$('tgs').textContent=''; $('pws').textContent='';
+  else { side('pwx',[]); side('tgx',[]) }
+  if(ski){ if(Date.now()>flashUntil)$('tgs').textContent=''; $('pws').textContent='' }
   reconBanner(); drawProfile();
 }
 function drawProfile(){
